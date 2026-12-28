@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="nn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Gåvekort · Fredheim gard</title>
+<style id="sidestil">@page { size: A4 portrait; margin: 0; }</style>
+<style>
+:root { --brun: #5C4433; --papir: #F3ECDB; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--papir); color: #2b1f17; font-family: "Instrument Sans", Arial, sans-serif; }
+.panel { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+.panel h1 { font-family: "Young Serif", Georgia, serif; font-weight: 400; font-size: 26px; margin: 0; }
+.panel p { margin: 0; max-width: 70ch; }
+.rad { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+label { display: grid; gap: 4px; font-weight: 600; }
+label.boks { display: flex; gap: 8px; align-items: center; min-height: 44px; font-weight: 400; }
+label.boks input { width: 22px; height: 22px; min-height: 0; }
+input { font: inherit; padding: 8px 10px; border: 1px solid #b9ad9a; background: #fff; min-height: 46px; }
+button { min-height: 46px; padding: 10px 18px; border: 2px solid var(--brun); background: var(--brun); color: var(--papir); font: inherit; font-weight: 600; cursor: pointer; }
+button.lett { background: transparent; color: var(--brun); }
+button:disabled { opacity: .5; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+td, th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid #d8ccb4; }
+.ark { margin: 0 auto 24px; width: max-content; box-shadow: 0 1px 6px rgba(0,0,0,.15); background: #fff; line-height: 0; }
+.ark svg { display: block; }
+@media screen and (max-width: 900px) { .ark svg { width: 92vw !important; height: auto !important; } }
+@media print { body { background: #fff; } .panel { display: none; } .ark { margin: 0; box-shadow: none; break-after: page; } .ark:last-child { break-after: auto; } }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>Gåvekort</h1>
+  <p>Kvart kort har to delar med same nummer. Kortet til venstre (med brukskoden) skal inn i ein tett, lukka konvolutt. Lappen til høgre (med kjøpskoden) limer du utanpå. Kortet har ingen verdi før kunden har betalt.</p>
+  <p id="melding"></p>
+  <div id="lag" class="rad" hidden><label>Tal på kort<input id="antal" type="number" min="1" max="40" value="4" inputmode="numeric"></label>
+    <button type="button" id="nye">Lag nye kort</button><button type="button" id="skriv" class="lett" disabled>Skriv ut (A4)</button></div>
+  <div id="liste"></div>
+</div>
+<div id="arka"></div>
+<script src="../src/qr.min.js"></script>
+<script src="fjell.js"></script>
+<script src="maler.js"></script>
+<script src="server.js"></script>
+<script>
+(function () {
+  'use strict';
+  var E = window.FH_ETIKETT, D = E.del, F = E.FARGE, S = window.FH_SERVER, $ = function (s) { return document.querySelector(s); };
+  function dato(d) { return D.datoTekst(d.slice(0, 10)); }
+  function kr(ore) { return ore % 100 ? E.krDes(ore / 100) : E.kr(ore / 100); }
+  // Fire par per ark. Kvar del er 105 × 74,25 mm.
+  function inni(k, y) {
+    var fw = 21 / D.fjellH(1), s = D.rekt(0, y, 105, 22, F.fjellbrun) + D.fjell(105 - fw, y + 1, fw, F.ramjolk);
+    s += D.tekst(7, y + 34, 'Gåvekort', { d: true, s: 9, f: F.fjellbrun }) + D.tekst(7, y + 40, 'til gardsbutikken på Fredheim gard', { s: 3.2, f: F.fjellbrun });
+    ['Til', 'Frå', 'Beløp'].forEach(function (t, i) { s += D.tekst(7, y + 48 + i * 6.5, t, { s: 3, f: F.fjellbrun }) + D.linje(17, y + 48.6 + i * 6.5, 62, y + 48.6 + i * 6.5, 0.2, F.fjellbrun); });
+    s += D.tekst(7, y + 69.5, 'Nr. ' + k.nr + ' · gjeld i 3 år frå kjøp · skann koden når du betaler', { s: 2.5, f: '#000' });
+    return s + D.qr(k.bruk_url, [67 * 8, Math.round((y + 28) * 8), 264], 6).svg;
+  }
+  function utanpa(k, y) {
+    var x = 105, s = D.tekst(x + 7, y + 14, 'Gåvekort', { d: true, s: 9, f: F.fjellbrun }) + D.linje(x + 7, y + 18, 203, y + 18, 0.5, F.raud);
+    ['Skann koden og vel beløp,', 'frå 100 til 5 000 kr.', '', 'Betal med Vipps.', 'Konvolutten er klar til å gi bort.'].forEach(function (t, i) { s += D.tekst(x + 7, y + 27 + i * 5.2, t, { s: 3.5, maks: 52 }); });
+    s += D.tekst(x + 7, y + 60, 'Ikkje opne før kortet er betalt.', { v: 600, s: 3, f: F.raud }) + D.tekst(x + 7, y + 69.5, 'Nr. ' + k.nr + ' · Fredheim gard', { s: 2.5 });
+    return s + D.qr(k.kjop_url, [(x + 63) * 8, Math.round((y + 24) * 8), 296], 7).svg + D.tekst(x + 81.5, y + 66, 'SKANN FOR Å KJØPE', { v: 600, s: 2.6, sp: 0.1, a: 'middle', f: F.fjellbrun });
+  }
+  function ark(kort) {
+    var s = D.rekt(0, 0, 210, 297, '#fff');
+    kort.forEach(function (k, i) { s += inni(k, i * 74.25) + utanpa(k, i * 74.25); if (i) s += D.linje(0, i * 74.25, 210, i * 74.25, 0.15, '#999'); });
+    return '<div class="ark"><svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297">' + s + D.linje(105, 0, 105, kort.length * 74.25, 0.15, '#999') + '</svg></div>';
+  }
+  var NAMN = { ny: 'Ikkje selt', aktiv: 'I bruk', sperra: 'Sperra' };
+  function liste() {
+    return S.api('gavekort').then(function (g) {
+      var vis = g.kort.filter(function (k) { return k.status === 'aktiv'; }), nye = g.kort.filter(function (k) { return k.status === 'ny'; }).length;
+      $('#melding').textContent = 'Uteståande: ' + kr(g.utestaande.ore) + ' på ' + g.utestaande.antal + ' kort. Ikkje selde kort: ' + nye + '.';
+      $('#liste').innerHTML = vis.length ? '<table><tr><th>Nr.</th><th>Selt</th><th>Verdi</th><th>Att</th><th></th></tr>' + vis.map(function (k) {
+        return '<tr><td>' + k.nr + (k.test ? ' (test)' : '') + '</td><td>' + dato(k.selt) + '</td><td>' + kr(k.verdi_ore) + '</td><td>' + kr(k.saldo_ore) + '</td><td><button type="button" class="lett" data-sperr="' + k.nr + '">Sperr</button></td></tr>';
+      }).join('') + '</table>' : '';
+      $('#lag').hidden = false;
+    });
+  }
+  function feil(e) { $('#melding').textContent = e.message; }
+  $('#nye').addEventListener('click', function () {
+    var b = this; b.disabled = true;
+    S.api('gavekort', { antal: +$('#antal').value }).then(function (r) {
+      var h = ''; for (var i = 0; i < r.kort.length; i += 4) h += ark(r.kort.slice(i, i + 4));
+      $('#arka').innerHTML = h; $('#skriv').disabled = false;
+      return liste().then(function () { $('#melding').textContent += ' Skriv ut dei nye korta no. Kodane kan ikkje hentast fram att når du lukkar sida.'; });
+    }).catch(feil).then(function () { b.disabled = false; });
+  });
+  $('#skriv').addEventListener('click', function () { window.print(); });
+  // To trykk for å sperre, for det kan ikkje gjerast om
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sperr]'); if (!b) return;
+    if (!b.dataset.sikker) { b.dataset.sikker = '1'; b.textContent = 'Sikker? Trykk igjen'; setTimeout(function () { delete b.dataset.sikker; b.textContent = 'Sperr'; }, 4000); return; }
+    b.disabled = true; S.api('gavekort/' + b.dataset.sperr + '/sperr', {}).then(liste).catch(feil);
+  });
+  if (!S.aktiv()) { $('#melding').innerHTML = 'Logg inn på <a href="../lager.html">lagersida</a> først, og kom tilbake hit.'; document.body.dataset.klar = '1'; }
+  else Promise.all([E.lastFontCss('fonts/'), liste()]).catch(feil).then(function () { document.body.dataset.klar = '1'; });
+})();
+</script>
+</body>
+</html>

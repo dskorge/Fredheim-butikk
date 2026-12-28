@@ -108,6 +108,9 @@ Serveren ligg i det private repoet `fredheim-butikk-server` (Cloudflare Worker +
 - `server.html` er testsida mot serveren: `FH_API=https://fredheim-butikk-server.dskorge.workers.dev python3 build.py server.html`. Bygg både ho og `index.html` når `src/` er endra.
 - Framsida er framleis prototypen. Skannar nokon ein F2-kode der, blir han send vidare til `server.html`.
 - `lager.html` er lagersida mot serveren (teljing, uttak/svinn, sal, prisar). `etikettar/skrivar.html` og `etikettar/eggplakat.html` brukar serveren når ein er innlogga; elles lagar dei F1-kodar som før.
+- `#varer` er den opne prisoversikta (`GET /api/varer`). Etter kvar skanning viser meldinga vare og pris i 5 sekund med «Angre», som set korga tilbake til før den skanninga.
+- Gåvekort (testmodus): digitalt kort blir kjøpt på sida og ligg på kvitteringa, fysisk kort blir laga i `etikettar/gavekort.html` (kjøpskode utanpå konvolutten, brukskode inni). Reglane står i README i serverrepoet. Ikkje sel kort før Vipps er på plass.
+- `etikettar/prisliste.html` lagar A4-prislista til frysaren med prisane frå serveren.
 - Innlogging er `ADMIN_NOKKEL`, lagra i `localStorage` på eininga (`etikettar/server.js`). Verkar berre frå GitHub Pages, ikkje når stasjonen køyrer på Huben (CORS). Bør bytast ut med personleg innlogging før ekte sal.
 - Testar: `python3 test/server_test.py` (heile kjøpet mot lokal server) og `test/lys_test.py` (lys med falske kamera).
 

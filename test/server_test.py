@@ -44,7 +44,7 @@ try:
 
         def ny():
             g = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2).new_page()
-            g.on('pageerror', lambda e: feil.append(str(e))); g.goto(WEB + '/'); return g
+            g.set_default_timeout(10000); g.on('pageerror', lambda e: feil.append(str(e))); g.goto(WEB + '/'); return g
 
         def tekst(g, s): return ' '.join(g.inner_text(s).split())
 
@@ -128,7 +128,59 @@ try:
         assert sorted(x['gram'] for x in mor()) == [600, 1035], mor(); g.wait_for_timeout(500)
         g.screenshot(path='/tmp/s_stasjon.png', full_page=True)
         kode = g.evaluate("JSON.parse(localStorage.fhe_ko)[0].d.kode")
-        c.goto(WEB + '/#v=' + kode.split('#v=')[1]); c.reload(); c.wait_for_function("document.querySelector('#linjer').textContent.includes('Mørbrad')"); print('OK  etikettstasjonen registrerer pakkar, og koden kan kjøpast')
+        c.reload(); skann(c, kode); c.wait_for_function("document.querySelector('#linjer').textContent.includes('Mørbrad')"); print('OK  etikettstasjonen registrerer pakkar, og koden kan kjøpast')
+
+        # Angre, prisoversikt og gåvekort
+        d, k30 = ny(), http('GET', 'admin/hyllekode/egg30'); ko = pakke('deig', 800)
+        skann(d, ko['url'], 1); assert 'Kjøtdeig 0,800 kg' in tekst(d, '#toast') and '175 kr' in tekst(d, '#toast'), tekst(d, '#toast')
+        d.wait_for_timeout(300); d.screenshot(path='/tmp/s_angre.png')
+        d.click('#angre'); d.wait_for_selector('#tom:not([hidden])'); toast(d, 'teken ut att')
+        skann(d, k30['url'], 1); skann(d, mjolk['url']); d.click('#medPant'); d.wait_for_function("document.querySelectorAll('#linjer li').length === 3")
+        d.click('#angre'); d.wait_for_function("document.querySelectorAll('#linjer li').length === 1")
+        skann(d, k30['url']); toast(d, 'Egg'); assert d.inner_text('.tal span') == '2'; skann(d, k30['url']); d.wait_for_selector('#angre'); d.click('#angre'); assert d.inner_text('.tal span') == '2'
+        print('OK  Angre tek bort berre siste skanning')
+        d.click('#fylt a[href="#varer"]'); d.wait_for_selector('.vl li'); v = tekst(d, '#vareliste'); assert 'Kjøtdeig' in v and '219 kr/kg' in v and '155 kr' in v, v
+        assert 'Gåvekort' not in v and not d.is_visible('#botn'); d.screenshot(path='/tmp/s_varer.png', full_page=True); d.click('#varer .btn.solid'); print('OK  varer og prisar')
+
+        e = ny(); e.click('#tom [data-gave]'); e.click('[data-belop="1500"]'); e.wait_for_function("document.querySelector('#gaveHint').textContent.includes('Halv kasse') || document.querySelector('#gaveHint').textContent === ''")
+        e.fill('#gaveBelop', '50'); e.click('#gaveOk'); assert '100 og 5' in tekst(e, '#gaveHint'); e.fill('#gaveBelop', '400'); e.screenshot(path='/tmp/s_gave.png')
+        e.click('#gaveOk'); e.wait_for_function("document.querySelectorAll('#linjer li').length === 1"); e.click('#betal'); e.wait_for_selector('#vipps[open]'); assert '400 kr' in tekst(e, '#vippsSum')
+        e.click('#godkjenn'); e.wait_for_selector('.gk'); lenkje = e.get_attribute('[data-del]', 'data-del'); assert '~G' in lenkje; e.screenshot(path='/tmp/s_gkv.png', full_page=True)
+        assert e.evaluate("JSON.parse(localStorage.fh_korg2).length") == 0
+        e.click('#nyHandel'); e.click('#siste'); e.wait_for_selector('.gk'); print('OK  kjøp av digitalt gåvekort, og kvitteringa kan hentast att')
+
+        skann(d, lenkje); toast(d, 'Gåvekort på 400 kr'); skann(d, lenkje); toast(d, 'alt lagt til')  # korga: 2 brett à 155
+        assert tekst(d, '#sum') == '0 kr' and 'Betal med gåvekort' in tekst(d, '#betal'), tekst(d, '#botn')
+        skann(d, ko['url'], 2); assert tekst(d, '#sum') == '85 kr', tekst(d, '#sum'); d.wait_for_timeout(300); d.screenshot(path='/tmp/s_gkkorg.png', full_page=True)
+        # Same kort på ein annan telefon imellom: saldoen er endra
+        e.click('#nyHandel'); skann(e, lenkje); toast(e, 'Gåvekort på'); skann(e, egg['url'], 1); e.click('#betal'); e.wait_for_selector('#takk:not([hidden])'); assert 'Att på kortet: 320 kr' in tekst(e, '#kvfot'), tekst(e, '#kvfot')
+        d.click('#betal'); toast(d, 'Sjå over summen'); assert tekst(d, '#sum') == '165 kr', tekst(d, '#sum')
+        d.click('#betal'); d.wait_for_selector('#vipps[open]'); assert '165 kr' in tekst(d, '#vippsSum'); d.click('#avbryt'); d.wait_for_function("!document.querySelector('#betal').disabled")
+        d.click('#betal'); d.wait_for_selector('#vipps[open]'); d.click('#godkjenn'); d.wait_for_selector('#takk:not([hidden])')
+        t = tekst(d, '#kvfot'); assert 'Sum 485 kr' in t and '320 kr' in t and 'Betalt med Vipps 165 kr' in t, t; d.screenshot(path='/tmp/s_gkbruk.png', full_page=True)
+        d.click('#nyHandel'); skann(d, lenkje); toast(d, 'brukt opp'); print('OK  bruk av gåvekort, endra saldo, avbryt og oppbrukt')
+
+        g.goto(WEB + '/etikettar/gavekort.html'); g.wait_for_selector('#lag:not([hidden])'); g.fill('#antal', '5')
+        with g.expect_response(lambda r: r.url.endswith('/admin/gavekort') and r.request.method == 'POST') as svar: g.click('#nye')
+        g.wait_for_function("document.querySelectorAll('.ark').length === 2"); g.screenshot(path='/tmp/s_gkark.png', full_page=True); g.pdf(path='/tmp/s_gkark.pdf', prefer_css_page_size=True, print_background=True)
+        k = svar.value.json()['kort'][0]
+        # Alle QR-kodane på arket skal kunne lesast, også med lesaren i butikksida
+        g.add_script_tag(path=str(ROT / 'src/jsqr.min.js'))
+        lesne = g.evaluate('''async () => { const ut = []; for (const s of document.querySelectorAll('.ark svg')) {
+            const i = new Image(); i.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(s)], { type: 'image/svg+xml' })); await i.decode();
+            const c = document.createElement('canvas'); c.width = 1680; c.height = 2376; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, 1680, 2376); x.drawImage(i, 0, 0, 1680, 2376);
+            for (let r = 0; r < 4; r++) for (let k = 0; k < 2; k++) { const d = x.getImageData(k * 840, r * 594, 840, 594), q = jsQR(d.data, 840, 594); if (q) ut.push(q.data); } } return ut; }''')
+        assert sorted(lesne) == sorted(u for x in svar.value.json()['kort'] for u in (x['kjop_url'], x['bruk_url'])), lesne
+        skann(d, k['bruk_url']); toast(d, 'ikkje betalt enno')
+        skann(d, k['kjop_url']); d.wait_for_selector('#gaveDlg[open]'); d.click('[data-belop="500"]'); d.click('#gaveOk'); d.wait_for_function("document.querySelectorAll('#linjer li').length === 1")
+        d.click('#betal'); d.wait_for_selector('#vipps[open]'); d.click('#godkjenn'); d.wait_for_selector('#takk:not([hidden])'); assert 'ligg i konvolutten' in tekst(d, '#kvlinjer') and not d.locator('.gk').count()
+        d.click('#nyHandel'); skann(d, k['kjop_url']); toast(d, 'alt betalt'); skann(d, k['bruk_url']); toast(d, 'Gåvekort på 500 kr'); print('OK  fysisk gåvekort frå konvolutt')
+        g.reload(); g.wait_for_selector('[data-sperr]'); assert 'Uteståande: 500 kr på 1 kort' in tekst(g, '#melding'), tekst(g, '#melding')
+        g.goto(WEB + '/lager.html'); g.wait_for_selector('#gave .stor'); t = tekst(g, '#sal'); assert '+ Selde gåvekort 900 kr' in t and '− Betalt med gåvekort 400 kr' in t, t; assert '500 kr' in tekst(g, '#gave')
+        g.locator('#sal').screenshot(path='/tmp/s_sal.png')
+        g.goto(WEB + '/etikettar/prisliste.html'); g.wait_for_selector('body[data-klar="1"]'); t = tekst(g, '#plakat'); assert 'Kjøtdeig' in t and '219 kr per kg' in t, t
+        for x in g.locator('#val input').all(): x.check()
+        g.locator('#plakat').screenshot(path='/tmp/s_prisliste.png'); print('OK  gåvekortliste, sal og prisliste til frysaren')
 
         g.goto(WEB + '/etikettar/eggplakat.html'); g.wait_for_selector('body[data-klar="1"]')
         assert 'frå butikkserveren' in g.inner_text('#kjelde') and '155 kr' in g.inner_text('#plakat').replace('\xa0', ' '), g.inner_text('#plakat')

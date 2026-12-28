@@ -55,8 +55,11 @@ summary { cursor: pointer; list-style: none; } summary::-webkit-details-marker {
     <p><a href="etikettar/skrivar.html" style="color:inherit">Lag etikettar til nye pakkar</a></p>
     <h2>Sal siste 7 dagar</h2>
     <div id="sal" class="kort"></div>
+    <h2>Gåvekort</h2>
+    <div id="gave" class="kort"></div>
+    <p><a href="etikettar/gavekort.html" style="color:inherit">Lag, sjå og sperr gåvekort</a></p>
     <h2>Prisar</h2>
-    <small>Gjeld med ein gong for hyllevarer. Pakkar som alt har etikett, held prisen sin. Skriv ut ny eggplakat når eggprisen er endra.</small>
+    <small>Gjeld med ein gong for hyllevarer. Pakkar som alt har etikett, held prisen sin. Skriv ut ny <a href="etikettar/eggplakat.html" style="color:inherit">eggplakat</a> og <a href="etikettar/prisliste.html" style="color:inherit">prisliste til frysaren</a> når prisane er endra.</small>
     <div id="prisar"></div>
   </div>
 </main>
@@ -79,8 +82,10 @@ summary { cursor: pointer; list-style: none; } summary::-webkit-details-marker {
 
   function hent() {
     var sidan = new Date(Date.now() - 7 * 864e5).toISOString();
-    return Promise.all([S.api('lager'), S.api('sal?sidan=' + sidan)]).then(function (r) {
+    return Promise.all([S.api('lager'), S.api('sal?sidan=' + sidan), S.api('gavekort')]).then(function (r) {
       L = r[0]; $('#inn').hidden = true; $('#alt').hidden = $('#ut').hidden = false; teikn(); sal(r[1]);
+      var u = r[2].utestaande;
+      $('#gave').innerHTML = u.antal ? '<div class="topp"><span class="stor">' + kr(u.ore) + '</span><small>' + u.antal + ' kort i omløp</small></div><small>Dette skuldar butikken kundane i varer.</small>' : 'Ingen gåvekort i omløp.';
     });
   }
   function feil(e) {
@@ -110,17 +115,19 @@ summary { cursor: pointer; list-style: none; } summary::-webkit-details-marker {
             (p.status === 'reservert' ? '<small>Blir betalt av ein kunde no</small>' : '<div class="to"><button data-pk="' + esc(p.id) + '" data-s="uttak">Eige bruk</button><button data-pk="' + esc(p.id) + '" data-s="svinn">Kasta</button></div>') + '</div>';
         }).join('') + '</details>';
     }).join('') || '<p>Ingen pakkar på lager.</p>';
-    if (!$('#prisar').contains(document.activeElement)) $('#prisar').innerHTML = L.produkt.map(function (p) {
+    if (!$('#prisar').contains(document.activeElement)) $('#prisar').innerHTML = L.produkt.filter(function (p) { return p.id !== 'gavekort'; }).map(function (p) {
       return '<form class="pris" data-id="' + esc(p.id) + '"><label for="p_' + esc(p.id) + '">' + esc(p.namn) + '<small>' + (p.type === 'vekt' ? 'per kg' : 'per stk') + '</small></label>' +
         '<input id="p_' + esc(p.id) + '" type="number" inputmode="decimal" min="0.01" step="0.01" required value="' + (p.pris_ore ? p.pris_ore / 100 : '') + '"><button>Lagra</button></form>';
     }).join('');
   }
   function sal(r) {
-    var v = {}, ordrar = {}, sum = 0;
-    r.linjer.forEach(function (l) { var x = v[l.namn] = v[l.namn] || { n: 0, ore: 0 }; x.n += l.antal; x.ore += l.sum_ore; sum += l.sum_ore; ordrar[l.ordre_id] = 1; });
+    // Selde gåvekort er ikkje varesal. Pengane kjem inn no, varene går ut når kortet blir brukt.
+    var v = {}, ordrar = {}, sum = 0, gave = 0;
+    r.linjer.forEach(function (l) { ordrar[l.ordre_id] = [l.ordre_sum_ore, l.ordre_betal_ore]; if (l.produkt_id === 'gavekort') { gave += l.sum_ore; return; } var x = v[l.namn] = v[l.namn] || { n: 0, ore: 0 }; x.n += l.antal; x.ore += l.sum_ore; sum += l.sum_ore; });
+    var brukt = Object.keys(ordrar).reduce(function (s, k) { return s + ordrar[k][0] - ordrar[k][1]; }, 0);
     var n = Object.keys(ordrar).length, test = r.linjer.some(function (l) { return l.test; });
     $('#sal').innerHTML = n ? '<div class="topp"><span class="stor">' + kr(sum) + '</span><small>' + n + (n === 1 ? ' handel' : ' handlar') + (test ? ' · testsal' : '') + '</small></div>' +
-      Object.keys(v).map(function (k) { return '<div class="topp"><span>' + esc(k) + ' × ' + v[k].n + '</span><span>' + kr(v[k].ore) + '</span></div>'; }).join('') + (r.meir ? '<small>Viser berre dei 1 000 første linjene.</small>' : '') : 'Ingen sal enno.';
+      Object.keys(v).map(function (k) { return '<div class="topp"><span>' + esc(k) + ' × ' + v[k].n + '</span><span>' + kr(v[k].ore) + '</span></div>'; }).join('') + (gave || brukt ? '<div class="topp" style="border-top:1px solid var(--rule);margin-top:8px;padding-top:8px"><span>+ Selde gåvekort</span><span>' + kr(gave) + '</span></div><div class="topp"><span>− Betalt med gåvekort</span><span>' + kr(brukt) + '</span></div><div class="topp"><b>Inn på Vipps</b><b>' + kr(sum + gave - brukt) + '</b></div>' : '') + (r.meir ? '<small>Viser berre dei 1 000 første linjene.</small>' : '') : 'Ingen sal enno.';
   }
 
   function status(id, s, t) {

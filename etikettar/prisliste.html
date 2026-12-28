@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="nn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Prisliste · Fredheim gard</title>
+<style id="sidestil">@page { size: A4 portrait; margin: 0; }</style>
+<style>
+:root { --brun: #5C4433; --papir: #F3ECDB; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--papir); color: #2b1f17; font-family: "Instrument Sans", Arial, sans-serif; }
+.panel { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+.panel h1 { font-family: "Young Serif", Georgia, serif; font-weight: 400; font-size: 26px; margin: 0; }
+.panel p { margin: 0; max-width: 70ch; }
+.rad { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+label { display: grid; gap: 4px; font-weight: 600; }
+label.boks { display: flex; gap: 8px; align-items: center; min-height: 44px; font-weight: 400; }
+label.boks input { width: 22px; height: 22px; min-height: 0; }
+input { font: inherit; padding: 8px 10px; border: 1px solid #b9ad9a; background: #fff; min-height: 46px; }
+button { min-height: 46px; padding: 10px 18px; border: 2px solid var(--brun); background: var(--brun); color: var(--papir); font: inherit; font-weight: 600; cursor: pointer; }
+button.lett { background: transparent; color: var(--brun); }
+button:disabled { opacity: .5; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+td, th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid #d8ccb4; }
+.ark { margin: 0 auto 24px; width: max-content; box-shadow: 0 1px 6px rgba(0,0,0,.15); background: #fff; line-height: 0; }
+.ark svg { display: block; }
+@media screen and (max-width: 900px) { .ark svg { width: 92vw !important; height: auto !important; } }
+@media print { body { background: #fff; } .panel { display: none; } .ark { margin: 0; box-shadow: none; break-after: page; } .ark:last-child { break-after: auto; } }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>Prisliste til frysaren</h1>
+  <p id="melding">Hentar prisar …</p>
+  <div id="val" class="rad"></div>
+  <div class="rad"><button type="button" id="skriv" disabled>Skriv ut (A4)</button><a href="../lager.html" style="color:inherit">Endre prisar på lagersida</a></div>
+</div>
+<div id="plakat" class="ark"></div>
+<script src="../src/qr.min.js"></script>
+<script src="fjell.js"></script>
+<script src="maler.js"></script>
+<script src="server.js"></script>
+<script>
+(function () {
+  'use strict';
+  // Kilopris per stykningsdel og pris per kasse. Prisane kjem frå serveren, så lista og kassa er alltid like.
+  var E = window.FH_ETIKETT, D = E.del, F = E.FARGE, S = window.FH_SERVER, $ = function (s) { return document.querySelector(s); };
+  var varer = [];
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function kr(ore) { return ore % 100 ? E.krDes(ore / 100) : E.kr(ore / 100); }
+  function teikn() {
+    var W = 210, H = 297, b = F.fjellbrun, s = D.rekt(0, 0, W, H, '#fff') + D.rekt(0, 0, W, 58, b) + D.fjell(0, 58 - D.fjellH(W + 0.4), W + 0.4, F.ramjolk);
+    var valde = varer.filter(function (v) { return $('#val input[value="' + v.id + '"]').checked; });
+    var grupper = [['Kjøt etter vekt', 'vekt'], ['Kjøtkasser', 'kasse']].map(function (g) { return [g[0], valde.filter(function (v) { return v.type === g[1]; })]; }).filter(function (g) { return g[1].length; });
+    s += D.tekst(14, 14, 'FREDHEIM GARD · EIDSÅ', { v: 600, s: 5, sp: 0.24, f: F.ramjolk });
+    s += D.tekst(14, 82, 'Kjøt frå garden', { d: true, s: 17, f: b, maks: W - 28 });
+    // Radhøgda fyller arket, men blir aldri større enn 15 mm
+    var h = Math.min(15, 162 / (valde.length + grupper.length * 1.5)), y = 91;
+    grupper.forEach(function (g) {
+      y += h * 1.2; s += D.tekst(14, y, g[0].toUpperCase(), { v: 600, s: Math.min(5, h * .45), sp: 0.16, f: F.raud }); y += h * .3; s += D.linje(14, y, W - 14, y, 0.5, b);
+      g[1].forEach(function (v) {
+        s += D.tekst(14, y + h * .68, v.namn, { d: true, s: h * .5, maks: 110 });
+        s += D.tekst(W - 14, y + h * .68, kr(v.pris_ore) + (v.type === 'vekt' ? ' per kg' : ''), { d: true, s: h * .5, a: 'end' });
+        y += h; s += D.linje(14, y, W - 14, y, 0.2, '#CDB89C');
+      });
+    });
+    s += D.tekst(14, 272, 'Prisen på kvar pakke står på etiketten.', { v: 600, s: 5.2, f: b });
+    s += D.tekst(14, 280, 'Skann koden på pakken for å leggje han i korga.', { s: 5.2, f: b });
+    s += D.tekst(14, H - 7, 'Prisar per ' + new Date().toLocaleDateString('nb-NO') + ' · inkl. mva. · ' + D.ADR.namn, { s: 3.6, f: b });
+    $('#plakat').innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297">' + s + '</svg>';
+    $('#skriv').disabled = !valde.length;
+  }
+  function start() {
+    if (!S.aktiv()) { $('#melding').innerHTML = 'Logg inn på <a href="../lager.html">lagersida</a> først, og kom tilbake hit.'; return Promise.resolve(); }
+    return Promise.all([S.api('lager'), E.lastFontCss('fonts/')]).then(function (r) {
+      var inne = {}; r[0].pakkar.forEach(function (p) { inne[p.produkt_id] = true; });
+      var kjot = r[0].produkt.filter(function (p) { return p.type !== 'hylle' && p.aktiv; }), utan = kjot.filter(function (p) { return !p.pris_ore; });
+      varer = kjot.filter(function (p) { return p.pris_ore; });
+      var ingen = !varer.some(function (v) { return inne[v.id]; });
+      $('#val').innerHTML = varer.map(function (v) {
+        return '<label class="boks"><input type="checkbox" value="' + esc(v.id) + '"' + (ingen || inne[v.id] ? ' checked' : '') + '>' + esc(v.namn) + '</label>';
+      }).join('');
+      $('#melding').textContent = 'Varene som ligg i frysaren no, er kryssa av.' + (utan.length ? ' Manglar pris: ' + utan.map(function (p) { return p.namn; }).join(', ') + '.' : '');
+      teikn();
+    }).catch(function (e) { $('#melding').textContent = e.message; });
+  }
+  document.addEventListener('change', teikn);
+  $('#skriv').addEventListener('click', function () { window.print(); });
+  start().then(function () { document.body.dataset.klar = '1'; });
+})();
+</script>
+</body>
+</html>

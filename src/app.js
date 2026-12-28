@@ -71,13 +71,16 @@
   // Kvar pakke med eigen kode finst berre éin gong (eldre korger kunne ha fleire av same kode)
   var korg = hent('korg2', []).map(function (l) { if (l.id) l.n = 1; return l; });
   var seld = hent('seld2', []);
-  function lagreKorg() { lagre('korg2', korg); }
+  // «lagra» er korga slik ho var før siste endring, så ei skanning kan angrast
+  var lagra = JSON.stringify(korg), angreKorg = null;
+  function gloymAngre() { angreKorg = null; if ($('#angre')) $('#toast').className = ''; }
+  function lagreKorg() { gloymAngre(); lagra = JSON.stringify(korg); lagre('korg2', korg); }
 
   // ---------- Server ----------
   // Utan adresse går sida som prototype med F1-kodar. Med adresse eig serveren pris, lager og ordrar (F2-kodar).
   // Adressa blir sett når sida blir bygd (FH_API i build.py), aldri frå lenkja kunden opnar.
   var API = document.querySelector('meta[name="fh-api"]').content;
-  if (API) korg = korg.filter(function (l) { return l.kode; });
+  if (API) korg = korg.filter(function (l) { return l.kode || l.gave; });
   function api(sti, data) {
     return fetch(API + '/api/' + sti, data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {})
       .catch(function () { throw { melding: 'Får ikkje kontakt med butikken. Sjekk nettet og prøv igjen.' }; })
@@ -89,7 +92,7 @@
   function apiFeil(e) { toast(esc((e && e.melding) || 'Noko gjekk gale. Prøv igjen.'), true); }
 
   // ---------- Hjelparar ----------
-  function kr(n) { return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' kr'; }
+  function kr(n) { return krDes(n); }
   function krDes(n) { var t = Number.isInteger(n) ? String(n) : n.toFixed(2); var d = t.split('.'); return d[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (d[1] ? ',' + d[1] : '') + ' kr'; }
   function vekt(g) { return (g / 1000).toFixed(3).replace('.', ',') + ' kg'; }
   function dato(d) { return d.slice(0, 2) + '.' + d.slice(2, 4) + '.20' + d.slice(4); }
@@ -100,7 +103,7 @@
   function mvaSats(l) { var p = PROD[l.pid]; return p && p.mva != null ? p.mva : MVA; }
   function mva() {
     var s = {};
-    korg.forEach(function (l) { var m = l.mva != null ? l.mva : mvaSats(l); s[m] = (s[m] || 0) + l.kr * (l.n || 1); });
+    korg.forEach(function (l) { if (l.gave) return; var m = l.mva != null ? l.mva : mvaSats(l); s[m] = (s[m] || 0) + l.kr * (l.n || 1); });
     return Object.keys(s).map(Number).sort(function (a, b) { return a - b; }).map(function (m) { return { sats: m, kr: Math.round(s[m] * m / (100 + m)) }; });
   }
   function antal() { return korg.reduce(function (t, l) { return l.pantLinje ? t : t + (l.n || 1); }, 0); }
@@ -109,9 +112,9 @@
   function varer(n) { return n + (n === 1 ? ' vare' : ' varer'); }
 
   var toastT;
-  function toast(html, feil) {
+  function toast(html, feil, ms) {
     var t = $('#toast'); t.innerHTML = html; t.className = 'on' + (feil ? ' feil' : '');
-    clearTimeout(toastT); toastT = setTimeout(function () { t.className = ''; }, 2600);
+    clearTimeout(toastT); toastT = setTimeout(function () { t.className = ''; t.innerHTML = ''; }, ms || 2600);
   }
 
   // ---------- Legg til ----------
@@ -145,7 +148,7 @@
       if (finst) { toast(esc(v.namn) + ' ligg alt i korga. Har du fleire, skann koden på kvar av dei.'); return false; }
       korg.push({ id: v.id, pid: v.pid, namn: v.namn, g: v.g, kg: v.kg, vekt: v.vekt, tekst: v.tekst, kr: v.kr, dato: v.dato, parti: v.parti, n: 1 });
     }
-    lagtTil(v.namn + (v.vekt ? ' ' + vekt(v.g) : ''));
+    lagtTil(v.namn + (v.vekt ? ' ' + vekt(v.g) : ''), v.kr);
     return true;
   }
   // Gir eit løfte om true når vara vart lagd i korga
@@ -154,6 +157,13 @@
     if (!m) { toast(/F1\./.test(txt) ? 'Dette er ein gammal testetikett.' : 'Kjenner ikkje att denne koden.', true); return Promise.resolve(false); }
     return api('vare/' + encodeURIComponent(m[0])).then(function (v) {
       if (ventarPaPant) return false;
+      if (v.type === 'gavekort_bruk') return leggTilKort(m[0], v);
+      if (v.type === 'gavekort_kjop') {
+        if (v.status === 'seld') { toast('Dette gåvekortet er alt betalt. Skann koden inni konvolutten for å bruke det.', true, 5000); return false; }
+        if (v.status === 'uttak') { toast('Dette gåvekortet er sperra.', true); return false; }
+        if (korg.some(function (x) { return x.gave && x.kode === m[0]; })) { toast('Gåvekortet ligg alt i korga.'); return false; }
+        opneGave({ kode: m[0], nr: v.gavekort_nr }); return true;
+      }
       if (v.status === 'seld') { toast('Denne pakken er alt seld. Ta kontakt med oss.', true); return false; }
       if (v.status === 'uttak' || v.status === 'svinn') { toast(esc(v.namn) + ' er teken ut av sal.', true); return false; }
       var l = { kode: m[0], pid: v.produkt_id, namn: v.namn, tekst: v.tekst, kr: v.pris_ore / 100, mva: v.mva, n: 1 };
@@ -166,7 +176,7 @@
         if (v.tillegg) { ventarPaPant = true; mjolkVare = { l: l, flaske: v.tillegg }; pantTekst(v.tillegg.pris_ore / 100); $('#pantDlg').showModal(); return true; }
         auk(function (x) { return x.kode === l.kode; }, l);
       }
-      lagtTil(l.namn + (l.vekt ? ' ' + vekt(l.g) : ''));
+      lagtTil(l.namn + (l.vekt ? ' ' + vekt(l.g) : ''), l.kr);
       return true;
     }).catch(function (e) { apiFeil(e); return false; });
   }
@@ -175,29 +185,136 @@
     $('#pantTekst').textContent = 'Set att den tomme flaska og ta ei full. Utan flaske kjøper du ei ny for ' + krDes(pris) + ', som du byter inn neste gong.';
     $('#medPant').textContent = 'Nei, kjøp flaske (+ ' + krDes(pris) + ')';
   }
-  function lagtTil(tekst) {
-    lagreKorg();
+  function lagtTil(tekst, pris) {
+    var forrige = lagra;
+    lagreKorg(); angreKorg = forrige;
     if (navigator.vibrate) try { navigator.vibrate(40); } catch (e) {}
-    toast('<b>' + esc(tekst) + '</b> lagt i korga · ' + varer(antal()) + ' · ' + kr(sum()));
+    toast('<span class="lagt"><span><b>' + esc(tekst) + '</b><strong>' + kr(pris) + '</strong></span><button type="button" id="angre">Angre</button></span>' +
+      '<small>I korga: ' + varer(antal()) + ' · ' + kr(sum()) + '</small>', false, 5000);
     teikn();
+  }
+  function angre() {
+    if (!angreKorg) return;
+    korg = JSON.parse(angreKorg); lagreKorg(); teikn(); toast('Vara er teken ut att.');
   }
   function mjolk(medPant) {
     var p = PROD.mjolk;
     if (mjolkVare) p = { namn: mjolkVare.l.namn };
     auk(function (x) { return x.hylle && x.pid === 'mjolk'; }, mjolkVare ? mjolkVare.l : { hylle: true, pid: 'mjolk', namn: p.namn, kr: p.pris, n: 1 });
+    var prisMjolk = mjolkVare ? mjolkVare.l.kr + (medPant ? mjolkVare.flaske.pris_ore / 100 : 0) : p.pris + (medPant ? FLASKE : 0);
     if (medPant) pantLinje(1);
     $('#pantDlg').close(); ventarPaPant = false; mjolkVare = null;
-    lagtTil(p.namn + (medPant ? ' + ny flaske' : ', byte flaske'));
+    lagtTil(p.namn + (medPant ? ' + ny flaske' : ', byte flaske'), prisMjolk);
+  }
+
+  // ---------- Gåvekort (berre med server) ----------
+  // Kjøp: ei linje i korga med «gave». Fysisk kort har kode frå konvolutten, digitalt kort har ikkje.
+  // Bruk: korta kunden har skanna ligg i «kort» [{ kode, nr, saldo, utloper }] og blir trekte frå summen.
+  var kort = API ? hent('kort', []) : [], gave = null;
+  function lagreKort() { lagre('kort', kort); }
+  function opneGave(k) {
+    gave = k || {}; ventarPaPant = true;
+    $('#gaveTekst').textContent = k ? 'Vel beløpet som skal stå på kort nr. ' + k.nr + '.' : 'Vel beløp. Gåvekortet kjem på skjermen når det er betalt, klart til å sende eller skrive ut.';
+    $('#gaveBelop').value = ''; gaveHint(); $('#gaveDlg').showModal();
+    if (!prisar) hentPrisar().then(gaveHint).catch(function () {});
+  }
+  function lukkGave() { gave = null; ventarPaPant = false; if ($('#gaveDlg').open) $('#gaveDlg').close(); }
+  // Største kjøtkassa beløpet held til, etter prisane som gjeld no
+  function gaveHint() {
+    var n = +$('#gaveBelop').value;
+    document.querySelectorAll('[data-belop]').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.belop === n); });
+    var k = prisar && prisar.pakkar.filter(function (p) { return p.type === 'kasse' && p.til_ore <= n * 100; }).sort(function (a, b) { return b.til_ore - a.til_ore; })[0];
+    $('#gaveHint').textContent = k ? krDes(n) + ' held til: ' + k.namn + ' (' + krDes(k.til_ore / 100) + ')' : '';
+  }
+  function leggGave() {
+    var n = +$('#gaveBelop').value;
+    if (!Number.isInteger(n) || n < 100 || n > 5000) { $('#gaveHint').textContent = 'Skriv eit beløp mellom 100 og 5 000 kr, i heile kroner.'; return; }
+    korg.push({ gave: true, id: 'g' + (gave.nr || nyNokkel()), kode: gave.kode, nr: gave.nr, pid: 'gavekort', namn: 'Gåvekort', kr: n, mva: 0, n: 1 });
+    lukkGave(); vis('#korg'); lagtTil('Gåvekort', n);
+  }
+  function leggTilKort(kode, v) {
+    if (kort.some(function (k) { return k.kode === kode; })) { toast('Gåvekortet er alt lagt til.'); return false; }
+    if (!v.saldo_ore) { toast('Gåvekortet er brukt opp.', true); return false; }
+    if (kort.length >= 5) { toast('Du kan bruke fem gåvekort om gongen.', true); return false; }
+    kort.push({ kode: kode, nr: v.nr, saldo: v.saldo_ore / 100, utloper: v.utloper }); lagreKort(); teikn();
+    toast('<b>Gåvekort på ' + krDes(v.saldo_ore / 100) + '</b> er lagt til.', false, 4000);
+    return true;
+  }
+  // Same rekning som serveren: korta blir brukte i rekkjefølgje, og aldri på nye gåvekort
+  function trekk() {
+    var rest = korg.reduce(function (t, l) { return l.gave ? t : t + l.kr * (l.n || 1); }, 0);
+    return kort.map(function (k) { var b = Math.min(rest, k.saldo); rest -= b; return b; });
+  }
+  function aBetale() { return Math.round((sum() - trekk().reduce(function (a, b) { return a + b; }, 0)) * 100) / 100; }
+  function teiknKort() {
+    var t = trekk();
+    $('#korta').innerHTML = kort.map(function (k, i) {
+      return '<div class="gk-rad"><div><b>Gåvekort nr. ' + k.nr + '</b><small>' + (t[i] ? 'Dekkjer ' + krDes(t[i]) + ' · att på kortet: ' + krDes(k.saldo - t[i]) : krDes(k.saldo) + ' å bruke · gjeld til ' + isoDato(k.utloper)) +
+        '</small></div><button class="fjern" data-kort="' + i + '">Fjern</button></div>';
+    }).join('');
+  }
+  function oppdaterKort() {
+    return Promise.all(kort.map(function (k) {
+      return api('vare/' + encodeURIComponent(k.kode)).then(function (v) { k.saldo = v.saldo_ore / 100; return k; }, function (e) { if (!e.feil) throw e; return null; });
+    })).then(function (l) {
+      kort = l.filter(function (k) { return k && k.saldo > 0; }); lagreKort(); teikn();
+      toast('Gåvekortet er endra. Sjå over summen før du betaler.', true, 4000);
+    }).catch(apiFeil);
+  }
+  // Digitale kort på kvitteringa: QR-koden er sjølve kortet
+  function teiknGavekorta(o) {
+    var l = o.linjer.filter(function (x) { return x.gavekort_url; });
+    $('#gavekorta').innerHTML = l.map(function (x) {
+      return '<article class="gk"><p class="caps">Fredheim gard · Gardsbutikken</p><h2>Gåvekort</h2><p class="gk-sum">' + krDes(x.sum_ore / 100) + '</p>' +
+        '<div class="gk-qr">' + qrSvg(x.gavekort_url, 4) + '</div><p>Skann koden i gardsbutikken når du skal betale.</p>' +
+        '<p><small>Kort nr. ' + x.gavekort_nr + ' · gjeld til ' + isoDato(x.gavekort_utloper) + (o.test ? ' · TEST, utan verdi' : '') + '</small></p></article>' +
+        '<div class="gk-kn"><button class="btn solid" data-del="' + esc(x.gavekort_url) + '" data-sum="' + krDes(x.sum_ore / 100) + '">Del gåvekortet</button><button class="btn" data-skrivgave>Skriv ut</button></div>';
+    }).join('') + (l.length ? '<p class="gk-obs">Den som har koden, kan bruke kortet. Send det berre til den som skal ha det.</p>' : '');
+  }
+  function delGave(b) {
+    var t = 'Gåvekort på ' + b.dataset.sum + ' til gardsbutikken på Fredheim gard. Opne lenkja når du skal betale i butikken:', u = b.dataset.del;
+    if (navigator.share) navigator.share({ title: 'Gåvekort', text: t, url: u }).catch(function () {});
+    else navigator.clipboard.writeText(t + ' ' + u).then(function () { toast('Lenkja er kopiert.'); }, function () { toast('Fekk ikkje kopiert lenkja. Skriv ut kortet i staden.', true); });
+  }
+  function isoDato(d) { return d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4); }
+
+  // ---------- Varer og prisar ----------
+  var prisar = null;
+  function hentPrisar() {
+    var p = API ? api('varer') : Promise.resolve({ // prototypen har berre prislista i sida
+      hylle: HYLLE.map(function (id) { var v = PROD[id]; return { id: id, namn: v.namn, tekst: v.tekst, pris_ore: v.pris * 100 }; }),
+      pakkar: Object.keys(PROD).filter(function (id) { return HYLLE.indexOf(id) < 0 && (PROD[id].kg || PROD[id].pris); }).map(function (id) {
+        var v = PROD[id], o = (v.pris || 0) * 100;
+        return { id: id, namn: v.namn, tekst: v.tekst, type: v.vekt ? 'vekt' : 'kasse', fra_ore: o, til_ore: o, kilo_fra_ore: v.kg ? v.kg * 100 : null, kilo_til_ore: v.kg ? v.kg * 100 : null };
+      })
+    });
+    return p.then(function (d) { prisar = d; return d; });
+  }
+  function spenn(a, b) { return a === b ? krDes(a / 100) : krDes(a / 100).replace(/\skr$/, '') + '–' + krDes(b / 100); }
+  function visVarer() {
+    vis('#varer'); $('#vareliste').innerHTML = '<p>Hentar varer …</p>';
+    hentPrisar().then(function (d) {
+      function rad(namn, under, pris) { return '<li><div><b>' + esc(namn) + '</b><small>' + under + '</small></div><span class="pris">' + pris + '</span></li>'; }
+      function gruppe(tittel, l) { return l.length ? '<h2>' + tittel + '</h2><ul class="vl">' + l.join('') + '</ul>' : ''; }
+      function tal(p) { return p.antal ? ' · ' + p.antal + (p.antal === 1 ? ' pakke' : ' pakkar') + ' i frysaren' : ''; }
+      $('#vareliste').innerHTML =
+        gruppe('Kjøt etter vekt', d.pakkar.filter(function (p) { return p.type === 'vekt'; }).map(function (p) {
+          return rad(p.namn, (p.fra_ore ? 'Pakkar til ' + spenn(p.fra_ore, p.til_ore) : esc(p.tekst || '')) + tal(p), spenn(p.kilo_fra_ore, p.kilo_til_ore)+ '/kg');
+        })) +
+        gruppe('Kjøtkasser', d.pakkar.filter(function (p) { return p.type === 'kasse'; }).map(function (p) { return rad(p.namn, esc(p.tekst || '') + tal(p), spenn(p.fra_ore, p.til_ore)); })) +
+        gruppe('Egg, mjølk og anna', d.hylle.map(function (p) { return rad(p.namn, esc(p.tekst || ''), krDes(p.pris_ore / 100)); })) || '<p>Butikken er tom akkurat no.</p>';
+    }).catch(function (e) { $('#vareliste').innerHTML = '<p>' + esc(e.melding || 'Fekk ikkje henta prisane.') + '</p>'; });
   }
 
   // ---------- Visning ----------
   function vis(id) {
-    ['#korg', '#takk', '#etikettar', '#lager'].forEach(function (s) { $(s).hidden = s !== id; });
+    ['#korg', '#takk', '#varer', '#etikettar', '#lager'].forEach(function (s) { $(s).hidden = s !== id; });
     document.body.dataset.vis = id.slice(1);
     window.scrollTo(0, 0);
   }
 
   function linjeMeta(l) {
+    if (l.gave) return l.nr ? 'Kort nr. ' + l.nr + ' i konvolutt' : 'Digitalt, kjem på kvitteringa';
     if (l.pantLinje) return kr(l.kr) + ' per flaske · neste gong byter du tom mot full';
     if (l.hylle) return kr(l.kr) + ' per stk';
     if (l.vekt) return vekt(l.g) + (l.kg != null ? ' · ' + krDes(l.kg) + '/kg' : '') + (talAv(l.pid) > 1 ? ' · éin av ' + talAv(l.pid) + ' pakkar' : '');
@@ -207,6 +324,8 @@
     var tom = korg.length === 0;
     $('#tom').hidden = !tom; $('#fylt').hidden = tom;
     $('#botn').hidden = tom;
+    teiknKort();
+    $('#siste').hidden = !hent('siste', null);
     if (tom) return;
     $('#linjer').innerHTML = korg.map(function (l, i) {
       // Stk-varer (egg, mjølk, flaske) har − og +. Pakkar med eigen kode (vektvarer og kasser) har berre «Fjern».
@@ -217,10 +336,12 @@
           '<button data-pluss="' + i + '" aria-label="Ein til">+</button></div>';
       return '<li' + (l.pantLinje ? ' class="pant"' : '') + '><div><b>' + esc(l.namn) + '</b><small>' + linjeMeta(l) + '</small>' + ctrl + '</div><span class="pris">' + kr(l.kr * (l.n || 1)) + '</span></li>';
     }).join('');
-    var s = sum();
-    $('#sum').textContent = kr(s);
-    $('#mva').textContent = 'Herav mva. ' + mva().map(function (m) { return m.sats + ' %: ' + kr(m.kr); }).join(' · ');
-    if (!opptattOrdre) $('#betal').textContent = 'Betal ' + krDes(s) + ' med Vipps';
+    var s = sum(), b = aBetale(), m = mva();
+    $('#sum').textContent = kr(b);
+    $('#sumNamn').textContent = b < s ? 'Å betale' : 'Sum';
+    $('#gkTrekk').textContent = b < s ? 'Varer ' + krDes(s) + ' · gåvekort −' + krDes(Math.round((s - b) * 100) / 100) : '';
+    $('#mva').textContent = m.length ? 'Herav mva. ' + m.map(function (m) { return m.sats + ' %: ' + kr(m.kr); }).join(' · ') : '';
+    if (!opptattOrdre) $('#betal').textContent = b ? 'Betal ' + krDes(b) + ' med Vipps' : 'Betal med gåvekort';
     $('#tal').textContent = varer(antal());
   }
 
@@ -241,6 +362,15 @@
       lagreKorg(); teikn();
     }
     else if (d.test != null) { lukkTest(); leggTil(d.test); }
+    else if (t.id === 'angre') angre();
+    else if (d.kort != null) { kort.splice(+d.kort, 1); lagreKort(); teikn(); }
+    else if (d.belop != null) { $('#gaveBelop').value = d.belop; gaveHint(); }
+    else if (d.gave != null) opneGave();
+    else if (t.id === 'gaveOk') leggGave();
+    else if (t.id === 'gaveAvbryt') lukkGave();
+    else if (d.del != null) delGave(t);
+    else if (d.skrivgave != null) { document.body.classList.add('skrivgave'); try { window.print(); } catch (err) {} document.body.classList.remove('skrivgave'); }
+    else if (t.id === 'siste') api('ordre/' + hent('siste')).then(teiknKvittering).catch(apiFeil);
     else if (t.id === 'medPant') mjolk(true);
     else if (t.id === 'utanPant') mjolk(false);
     else if (t.id === 'skann' || t.id === 'skann2') opneSkannar();
@@ -255,6 +385,8 @@
     else if (t.id === 'nullstill') { korg = []; seld = []; lager = { stk: {}, flaskerUte: 0, logg: [] }; lagreKorg(); lagre('seld2', seld); lagreLager(); teikn(); toast('Testdata nullstilt.'); }
   });
   $('#vipps').addEventListener('cancel', function (e) { if (API) { e.preventDefault(); $('#avbryt').click(); } });
+  $('#gaveBelop').addEventListener('input', gaveHint);
+  $('#gaveDlg').addEventListener('cancel', function (e) { e.preventDefault(); lukkGave(); });
   $('#pantDlg').addEventListener('cancel', function (e) { e.preventDefault(); });
   function lukkTest() { var dl = $('#testvarer'); if (dl.open) dl.close(); }
 
@@ -286,13 +418,18 @@
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
   }
   function laasBetal(pa) { opptattOrdre = pa; $('#betal').disabled = pa; if (pa) $('#betal').textContent = 'Vent litt …'; else teikn(); }
+  // Det serveren skal ha. Endrar det seg, må ordren erstattast.
+  function innhald() {
+    return { varer: korg.map(function (l) { return l.gave ? { kode: l.kode, gavekort_ore: l.kr * 100 } : { kode: l.kode, antal: l.n || 1 }; }), gavekort: kort.map(function (k) { return k.kode; }) };
+  }
   function startOrdre() {
     if (opptattOrdre) return;
-    var varer = korg.map(function (l) { return { kode: l.kode, antal: l.n || 1 }; }), no = JSON.stringify(varer), erstattar;
+    gloymAngre();
+    var inn = innhald(), no = JSON.stringify(inn), erstattar;
     if (ordre && ordre.korg !== no) { erstattar = ordre.nokkel; ordre = null; }
     if (!ordre) lagreOrdre({ nokkel: nyNokkel(), korg: no, erstattar: erstattar });
     laasBetal(true);
-    api('ordre', { nokkel: ordre.nokkel, varer: varer, sum_ore: Math.round(sum() * 100), erstattar: ordre.erstattar }).then(function (o) {
+    api('ordre', { nokkel: ordre.nokkel, varer: inn.varer, gavekort: inn.gavekort, sum_ore: Math.round(sum() * 100), betal_ore: Math.round(aBetale() * 100), erstattar: ordre.erstattar }).then(function (o) {
       if (o.status === 'betalt') return visKvittering(o);
       if (o.status === 'avbroten') { lagreOrdre(null); opptattOrdre = false; return startOrdre(); }
       ordre.id = o.id; lagreOrdre(ordre);
@@ -300,7 +437,7 @@
     }).catch(ordreFeil);
   }
   function visTestbetaling(o) {
-    $('#vippsSum').textContent = 'Beløp: ' + krDes(o.sum_ore / 100) + '. Varene er haldne av til deg i 10 minutt.';
+    $('#vippsSum').textContent = 'Beløp: ' + krDes(o.betal_ore / 100) + '. Varene er haldne av til deg i 10 minutt.';
     $('#vipps').showModal();
   }
   function testbetal() {
@@ -325,34 +462,50 @@
     }
     laasBetal(false);
     if (e && e.feil === 'pris_endra') return oppdaterPrisar();
+    if (e && (e.feil === 'saldo_endra' || e.feil === 'gavekort_ugyldig')) return oppdaterKort();
     if (e && e.melding && !/[.!?]$/.test(e.melding)) e.melding += '.';
     apiFeil(e);
   }
   function oppdaterPrisar() {
-    Promise.all(korg.map(function (l) {
+    Promise.all(korg.filter(function (l) { return !l.gave; }).map(function (l) {
       return api('vare/' + encodeURIComponent(l.kode)).then(function (v) {
         l.kr = v.pris_ore / 100; l.mva = v.mva; if (v.kilopris_ore != null) l.kg = v.kilopris_ore / 100;
       });
     })).then(function () { lagreKorg(); teikn(); toast('Ein pris er endra. Sjå over korga før du betaler.', true); }).catch(apiFeil);
   }
-  function visKvittering(o) {
+  function teiknKvittering(o) {
     $('#ordre').textContent = 'Ordre ' + o.id.slice(0, 8) + ' · ' + new Date(o.betalt).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' }) + (o.test ? ' · TEST' : '');
     $('#kvlinjer').innerHTML = o.linjer.map(function (l) {
-      var under = l.produkt_id === 'flaske' ? 'Ta med flaska neste gong og byt ho mot ei full'
+      var under = l.gavekort_nr ? 'Kort nr. ' + l.gavekort_nr + (l.digitalt ? '' : ', koden ligg i konvolutten') + ' · gjeld til ' + isoDato(l.gavekort_utloper)
+        : l.produkt_id === 'flaske' ? 'Ta med flaska neste gong og byt ho mot ei full'
         : l.pakke_id ? (l.gram ? vekt(l.gram) + ' · ' : '') + 'Parti ' + esc(l.parti) : '';
-      return '<tr><td>' + esc(l.namn) + (l.pakke_id ? '' : ' × ' + l.antal) + (under ? '<small>' + under + '</small>' : '') + '</td><td>' + krDes(l.sum_ore / 100) + '</td></tr>';
+      return '<tr><td>' + esc(l.namn) + (l.pakke_id || l.gavekort_nr ? '' : ' × ' + l.antal) + (under ? '<small>' + under + '</small>' : '') + '</td><td>' + krDes(l.sum_ore / 100) + '</td></tr>';
     }).join('');
     $('#kvfot').innerHTML = '<tr><td>Sum</td><td>' + krDes(o.sum_ore / 100) + '</td></tr>' + o.mva.map(function (m) {
       return '<tr class="mvarad"><td>Herav mva. ' + m.sats + ' %</td><td>' + krDes(m.ore / 100) + '</td></tr>';
     }).join('');
+    $('#kvfot').innerHTML += (o.gavekort || []).map(function (g) {
+      return '<tr><td>Betalt med gåvekort nr. ' + g.nr + '<small>Att på kortet: ' + krDes(g.saldo_ore / 100) + '</small></td><td>' + krDes(g.belop_ore / 100) + '</td></tr>';
+    }).join('') + (o.gavekort.length && o.betal_ore ? '<tr><td>Betalt med Vipps</td><td>' + krDes(o.betal_ore / 100) + '</td></tr>' : '');
+    $('#takkVipps').hidden = !o.betal_ore;
+    teiknGavekorta(o);
+    $('#gaveTips').hidden = o.linjer.some(function (l) { return l.gavekort_nr; });
+    vis('#takk');
+  }
+  // Rett etter betaling: vis kvitteringa og tøm korga
+  function visKvittering(o) {
+    teiknKvittering(o);
+    lagre('siste', o.id);
+    var brukt = o.gavekort.map(function (g) { return g.nr; });
+    kort = kort.filter(function (k) { return brukt.indexOf(k.nr) < 0; }); lagreKort();
     // Fjern berre det som er betalt. Kunden kan ha skanna meir etterpå.
     o.linjer.forEach(function (b) {
-      var i = korg.findIndex(function (l) { return b.pakke_id ? l.id === b.pakke_id : !l.id && (l.pid || 'flaske') === b.produkt_id; });
+      var i = korg.findIndex(function (l) { return b.gavekort_nr ? l.gave && (b.digitalt ? !l.nr && l.kr * 100 === b.sum_ore : l.nr === b.gavekort_nr) : b.pakke_id ? l.id === b.pakke_id : !l.id && (l.pid || 'flaske') === b.produkt_id; });
       if (i < 0) return;
       korg[i].n = (korg[i].n || 1) - b.antal;
-      if (b.pakke_id || korg[i].n <= 0) korg.splice(i, 1);
+      if (b.pakke_id || b.gavekort_nr || korg[i].n <= 0) korg.splice(i, 1);
     });
-    lagreOrdre(null); lagreKorg(); laasBetal(false); vis('#takk');
+    lagreOrdre(null); lagreKorg(); laasBetal(false);
   }
   // Sida vart lasta på nytt medan ein ordre var i gang
   function gjenoppta() {
@@ -360,7 +513,7 @@
     api('ordre/' + ordre.id).then(function (o) {
       if (o.status === 'betalt') visKvittering(o);
       else if (o.status === 'avbroten') lagreOrdre(null);
-      else if (o.test && ordre.korg === JSON.stringify(korg.map(function (l) { return { kode: l.kode, antal: l.n || 1 }; }))) visTestbetaling(o);
+      else if (o.test && ordre.korg === JSON.stringify(innhald())) visTestbetaling(o);
     }).catch(function () {}); // neste trykk på «Betal» tek opp att same ordre
   }
   function hentTestvarer() {
@@ -487,8 +640,11 @@
   $('#lys').addEventListener('click', function () { lysManuelt = true; settLys(!lysPa, true); });
   function treff(data) {
     var now = Date.now();
-    if (sist[data] && now - sist[data] < 2500) return;
-    sist[data] = now; morkeTeljar = 0; $('#morkt').hidden = true;
+    // Same kode tel éin gong til han har vore ute av biletet. Elles kjem vara att med ein gong kunden angrar.
+    var nyleg = sist[data] && now - sist[data] < 1500;
+    sist[data] = now;
+    if (nyleg) return;
+    morkeTeljar = 0; $('#morkt').hidden = true;
     Promise.resolve(leggTil(data)).then(function (ok) {
       var ram = $('#ram'); ram.className = ok ? 'ok' : 'nei'; setTimeout(function () { ram.className = ''; }, 600);
     });
@@ -680,13 +836,15 @@
       history.replaceState(null, '', base()); vis('#korg'); leggTil(h); return;
     }
     // Etikettar og lager her er berre testdata på telefonen, så dei høyrer til prototypen
-    if (h === '#etikettar' && !API) vis('#etikettar');
+    if (h === '#varer') visVarer();
+    else if (h === '#etikettar' && !API) vis('#etikettar');
     else if (h === '#lager' && !API) { teiknLager(); vis('#lager'); }
     else vis('#korg');
   }
   window.addEventListener('hashchange', ruting);
 
   pantTekst(FLASKE);
+  document.querySelectorAll('[data-gave]').forEach(function (b) { b.hidden = !API; });
   if (API) $('#protoLenkjer').hidden = true; else lagEtikettar();
   teikn();
   ruting();

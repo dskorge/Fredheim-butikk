@@ -34,9 +34,10 @@ header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
 header .logo svg{width:132px;height:auto;display:block}
 header .caps{color:var(--red);padding-bottom:4px}
 main{padding:0 var(--g)}
-#korg,#takk,#lager{max-width:560px;margin:0 auto}
+#korg,#takk,#lager,#varer{max-width:560px;margin:0 auto}
 #lager{padding:26px 0 60px}
-body[data-vis=lager] #botn,body[data-vis=etikettar] #botn{display:none}
+body[data-vis=lager] #botn,body[data-vis=etikettar] #botn,body[data-vis=varer] #botn,body[data-vis=takk] #botn{display:none}
+[hidden]{display:none !important}
 #lager h1{font-size:2.1rem;margin-top:8px}
 #lager .lead{margin:8px 0 18px}
 .lg-kort{background:var(--lift);border:1px solid var(--rule);padding:16px;margin-bottom:12px}
@@ -88,6 +89,37 @@ body[data-vis=lager] #botn,body[data-vis=etikettar] #botn{display:none}
 .sumrad{display:flex;justify-content:space-between;align-items:baseline;font-family:var(--display);font-weight:600;font-size:1.5rem}
 #mva{font-size:.82rem;color:var(--stone);margin:2px 0 10px}
 
+#gkTrekk{font-size:.92rem;margin-top:2px}
+#gkTrekk:empty{display:none}
+
+/* varer og prisar */
+#varer{padding:26px 0 60px}
+#varer h1{font-size:2.1rem;margin-bottom:8px}
+#varer h2{font-size:1.4rem;margin:28px 0 0;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+.vl{list-style:none;margin:0;padding:0}
+.vl li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.vl b{display:block}
+.vl small{display:block;color:var(--stone);font-size:.9rem}
+.stabel{display:grid;gap:10px;margin-top:12px}
+
+/* gåvekort */
+.gk-rad{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--lift);border:1px solid var(--rule);border-left:4px solid var(--ok);padding:12px 14px;margin-top:18px}
+.gk-rad small{display:block;color:var(--stone);font-size:.9rem}
+.belop{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.belop .btn{min-height:50px}
+.belop .btn[aria-pressed=true]{background:var(--ink);color:var(--lift)}
+#gaveDlg label{display:block;margin-top:14px;font-weight:600}
+#gaveBelop{display:block;width:100%;min-height:50px;margin-top:6px;padding:8px 12px;border:1.5px solid var(--ink);background:#fff;font:inherit;color:inherit;border-radius:0}
+#gaveHint{min-height:3em;margin:10px 0 6px}
+.gk{background:var(--ink);color:var(--paper);padding:24px 20px;text-align:center}
+.gk h2{font-size:2rem;margin-top:10px}
+.gk-sum{font-family:var(--display);font-size:2.6rem;line-height:1.2}
+.gk-qr{background:#fff;padding:16px;width:210px;margin:14px auto}
+.gk-qr svg{display:block;width:100%;height:auto}
+.gk-kn{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 22px}
+.gk-obs{color:var(--stone);font-size:.92rem;margin-bottom:22px}
+.tips{margin:0 0 22px}
+
 /* takk */
 #takk{padding:34px 0 60px}
 #takk h1{font-size:clamp(2.2rem,9vw,2.9rem)}
@@ -125,7 +157,13 @@ body[data-vis=lager] #botn,body[data-vis=etikettar] #botn{display:none}
 #kamfeil h3{font-size:1.3rem;margin-bottom:6px}
 
 #toast{position:fixed;left:50%;top:14px;transform:translate(-50%,calc(-100% - 40px));z-index:40;background:var(--ok);color:#fff;padding:12px 16px;max-width:calc(100% - 28px);width:max-content;font-size:.95rem;transition:transform .25s;box-shadow:0 6px 20px rgba(0,0,0,.18)}
-#toast.on{transform:translate(-50%,0)}
+#toast small{display:block;margin-top:4px}
+.lagt{display:flex;align-items:center;gap:18px;justify-content:space-between}
+.lagt b{display:block}
+.lagt strong{font-family:var(--display);font-weight:400;font-size:1.5rem;line-height:1.15}
+#angre{background:transparent;border:2px solid #fff;color:#fff;font-weight:600;min-height:48px;padding:8px 18px}
+body.skannar #toast{top:88px;transform:translate(-50%,-220px)}
+#toast.on,body.skannar #toast.on{transform:translate(-50%,0)}
 #toast.feil{background:var(--red)}
 
 /* dialogar */
@@ -168,6 +206,8 @@ dialog::backdrop{background:rgba(18,13,9,.55)}
 @media print{
   body{background:#fff}
   .test,header,.et-hode,#botn,#toast{display:none !important}
+  .skrivgave main>*:not(#takk),.skrivgave #takk>*:not(#gavekorta),.skrivgave .gk-kn,.skrivgave .gk-obs{display:none !important}
+  .skrivgave .gk{background:#fff;color:#000;border:2px solid #000;break-inside:avoid;margin-bottom:8mm}
   #etikettar{padding:0}
   #ark{grid-template-columns:repeat(2,1fr);gap:4mm;max-width:none}
   .etikett{border:1px dashed #999}
@@ -185,6 +225,7 @@ body.skannar{overflow:hidden}
 
 <main>
   <section id="korg">
+    <div id="korta"></div>
     <div id="tom">
       <p class="caps" style="color:var(--red)">Sjølvbetent · opent 08–22</p>
       <h1 style="margin-top:12px">Velkomen til <em>gardsbutikken</em></h1>
@@ -195,19 +236,25 @@ body.skannar{overflow:hidden}
         <li><div><b>Betal med Vipps</b>Kvitteringa får du i Vipps.</div></li>
       </ol>
       <button class="btn solid" id="skann" type="button">Skann vare</button>
+      <div class="stabel">
+        <a class="btn" href="#varer">Varer og prisar</a>
+        <button class="btn" type="button" data-gave>Kjøp gåvekort</button>
+        <button class="btn" type="button" id="siste" hidden>Sjå siste kvittering</button>
+      </div>
     </div>
 
     <div id="fylt" hidden>
       <div class="korg-hode"><h2>Handlekorga</h2><span id="tal" class="caps"></span></div>
       <ul id="linjer"></ul>
       <button class="btn legg" id="skann2" type="button">+ Skann fleire varer</button>
+      <div class="stabel"><a class="btn" href="#varer">Varer og prisar</a></div>
     </div>
   </section>
 
   <section id="takk" hidden>
     <p class="caps" style="color:var(--ok)">Betalt</p>
     <h1 style="margin-top:10px">Takk for handelen!</h1>
-    <p class="lead">Kvitteringa ligg òg i Vipps-appen. Ha ein fin dag vidare.</p>
+    <p class="lead"><span id="takkVipps">Kvitteringa ligg òg i Vipps-appen. </span>Ha ein fin dag vidare.</p>
     <div class="kv">
       <p class="caps">Kvittering · Fredheim gard</p>
       <p id="ordre"></p>
@@ -216,7 +263,17 @@ body.skannar{overflow:hidden}
         <tfoot id="kvfot"></tfoot>
       </table>
     </div>
+    <div id="gavekorta"></div>
+    <div id="gaveTips" class="tips"><button class="btn" type="button" data-gave>Treng du ei gåve? Kjøp gåvekort</button></div>
     <button class="btn" id="nyHandel" type="button">Ny handel</button>
+  </section>
+
+  <section id="varer" hidden>
+    <p class="caps" style="color:var(--red)">I butikken no</p>
+    <h1>Varer og prisar</h1>
+    <p style="color:var(--stone)">Prisen på kvar kjøtpakke står på etiketten.</p>
+    <div id="vareliste"></div>
+    <div class="stabel" style="margin-top:28px"><button class="btn" type="button" data-gave>Kjøp gåvekort</button><a class="btn solid" href="#butikk">Tilbake</a></div>
   </section>
 
   <section id="lager" hidden>
@@ -247,7 +304,8 @@ body.skannar{overflow:hidden}
 </main>
 
 <div id="botn" hidden><div class="inn">
-  <div class="sumrad"><span>Sum</span><span id="sum"></span></div>
+  <div class="sumrad"><span id="sumNamn">Sum</span><span id="sum"></span></div>
+  <p id="gkTrekk"></p>
   <p id="mva"></p>
   <button class="btn vipps" id="betal" type="button">Betal med Vipps</button>
 </div></div>
@@ -280,6 +338,18 @@ body.skannar{overflow:hidden}
     <h3 id="pantTittel" style="margin-top:6px">Har du med tom flaske å byte?</h3>
     <p id="pantTekst"></p>
     <div class="rad"><button class="btn solid" id="utanPant" type="button">Ja, eg byter flaske</button><button class="btn" id="medPant" type="button">Ny flaske</button></div>
+  </div>
+</dialog>
+
+<dialog id="gaveDlg" aria-labelledby="gaveTittel">
+  <div class="dl">
+    <h3 id="gaveTittel">Gåvekort</h3>
+    <p id="gaveTekst"></p>
+    <div class="belop"><button class="btn" type="button" data-belop="300">300 kr</button><button class="btn" type="button" data-belop="500">500 kr</button><button class="btn" type="button" data-belop="1000">1 000 kr</button><button class="btn" type="button" data-belop="1500">1 500 kr</button></div>
+    <label for="gaveBelop">Eller skriv beløpet sjølv</label>
+    <input id="gaveBelop" type="number" inputmode="numeric" min="100" max="5000" step="1" placeholder="100–5 000 kr">
+    <p id="gaveHint" role="status"></p>
+    <div class="rad"><button class="btn solid" id="gaveOk" type="button">Legg i korga</button><button class="btn" id="gaveAvbryt" type="button">Avbryt</button></div>
   </div>
 </dialog>
 
