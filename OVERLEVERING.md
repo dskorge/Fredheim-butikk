@@ -105,6 +105,7 @@ Lager og etikettar er same system: ein vektpakke blir til i databasen i det etik
 Serveren ligg i det private repoet `fredheim-butikk-server` (Cloudflare Worker + D1) og dekkjer krav 1, 3 og 5 under, i testmodus. Vipps manglar.
 - `python3 build.py` byggjer prototypen som før (F1-kodar, alt på telefonen).
 - `FH_API=<serveradresse> python3 build.py` byggjer sida mot serveren (F2-kodar). Etikettar- og lagersidene er då skjulte.
+- `server.html` er testsida mot serveren: `FH_API=https://fredheim-butikk-server.dskorge.workers.dev python3 build.py server.html`. Bygg både ho og `index.html` når `src/` er endra.
 - Den offentlege sida er framleis prototypen. Etikettmalane i `etikettar/` lagar berre F1-kodar.
 - Testar: `python3 test/server_test.py` (heile kjøpet mot lokal server) og `test/lys_test.py` (lys med falske kamera).
 
