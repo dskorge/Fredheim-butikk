@@ -50,7 +50,7 @@
       }
     }
     return '<text x="' + f(x) + '" y="' + f(y) + '" font-family="' + fam + '" font-size="' + f(s) + '" font-weight="' + v + '"' +
-      (sp ? ' letter-spacing="' + f(sp * s) + '"' : '') + (o.a ? ' text-anchor="' + o.a + '"' : '') +
+      (o.d ? ' style="font-variant-numeric:lining-nums"' : '') + (sp ? ' letter-spacing="' + f(sp * s) + '"' : '') + (o.a ? ' text-anchor="' + o.a + '"' : '') +
       ' fill="' + (o.f || '#000') + '"' + ekstra + '>' + esc(t) + '</text>';
   }
   function linje(x1, y1, x2, y2, b, farge) { return '<line x1="' + f(x1) + '" y1="' + f(y1) + '" x2="' + f(x2) + '" y2="' + f(y2) + '" stroke="' + farge + '" stroke-width="' + f(b) + '"/>'; }
