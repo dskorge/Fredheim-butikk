@@ -73,6 +73,21 @@
   var seld = hent('seld2', []);
   function lagreKorg() { lagre('korg2', korg); }
 
+  // ---------- Server ----------
+  // Utan adresse går sida som prototype med F1-kodar. Med adresse eig serveren pris, lager og ordrar (F2-kodar).
+  // Adressa blir sett når sida blir bygd (FH_API i build.py), aldri frå lenkja kunden opnar.
+  var API = document.querySelector('meta[name="fh-api"]').content;
+  if (API) korg = korg.filter(function (l) { return l.kode; });
+  function api(sti, data) {
+    return fetch(API + '/api/' + sti, data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {})
+      .catch(function () { throw { melding: 'Får ikkje kontakt med butikken. Sjekk nettet og prøv igjen.' }; })
+      .then(function (r) {
+        return r.json().catch(function () { throw { melding: 'Noko gjekk gale. Prøv igjen.' }; })
+          .then(function (d) { if (!r.ok) throw d; return d; });
+      });
+  }
+  function apiFeil(e) { toast(esc((e && e.melding) || 'Noko gjekk gale. Prøv igjen.'), true); }
+
   // ---------- Hjelparar ----------
   function kr(n) { return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' kr'; }
   function krDes(n) { var t = Number.isInteger(n) ? String(n) : n.toFixed(2); var d = t.split('.'); return d[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (d[1] ? ',' + d[1] : '') + ' kr'; }
@@ -85,7 +100,7 @@
   function mvaSats(l) { var p = PROD[l.pid]; return p && p.mva != null ? p.mva : MVA; }
   function mva() {
     var s = {};
-    korg.forEach(function (l) { var m = mvaSats(l); s[m] = (s[m] || 0) + l.kr * (l.n || 1); });
+    korg.forEach(function (l) { var m = l.mva != null ? l.mva : mvaSats(l); s[m] = (s[m] || 0) + l.kr * (l.n || 1); });
     return Object.keys(s).map(Number).sort(function (a, b) { return a - b; }).map(function (m) { return { sats: m, kr: Math.round(s[m] * m / (100 + m)) }; });
   }
   function antal() { return korg.reduce(function (t, l) { return l.pantLinje ? t : t + (l.n || 1); }, 0); }
@@ -106,12 +121,15 @@
   }
   function pantLinje(delta) {
     var l = korg.find(function (x) { return x.pantLinje; });
-    if (!l && delta > 0) korg.push({ pantLinje: true, namn: 'Glasflaske', kr: FLASKE, n: delta });
+    if (!l && delta > 0) korg.push(mjolkVare
+      ? { pantLinje: true, kode: mjolkVare.flaske.kode, namn: mjolkVare.flaske.namn, kr: mjolkVare.flaske.pris_ore / 100, mva: mjolkVare.flaske.mva, n: delta }
+      : { pantLinje: true, namn: 'Glasflaske', kr: FLASKE, n: delta });
     else if (l) { l.n += delta; if (l.n <= 0) korg.splice(korg.indexOf(l), 1); }
   }
   var ventarPaPant = false;
   function leggTil(txt) {
     if (ventarPaPant) return false;
+    if (API) return leggTilFraServer(txt);
     var v = lesKode(txt);
     if (!v) { toast('Kjenner ikkje att denne koden.', true); return false; }
     if (v.feil) { toast(v.feil + '.', true); return false; }
@@ -128,6 +146,33 @@
     lagtTil(v.namn + (v.vekt ? ' ' + vekt(v.g) : ''));
     return true;
   }
+  // Gir eit løfte om true når vara vart lagd i korga
+  function leggTilFraServer(txt) {
+    var m = String(txt).match(/F2\.[A-Za-z0-9_~-]+\.[A-Za-z0-9_-]+/);
+    if (!m) { toast(/F1\./.test(txt) ? 'Dette er ein gammal testetikett.' : 'Kjenner ikkje att denne koden.', true); return Promise.resolve(false); }
+    return api('vare/' + encodeURIComponent(m[0])).then(function (v) {
+      if (ventarPaPant) return false;
+      if (v.status === 'seld') { toast('Denne pakken er alt seld. Ta kontakt med oss.', true); return false; }
+      if (v.status === 'uttak' || v.status === 'svinn') { toast(esc(v.namn) + ' er teken ut av sal.', true); return false; }
+      var l = { kode: m[0], pid: v.produkt_id, namn: v.namn, tekst: v.tekst, kr: v.pris_ore / 100, mva: v.mva, n: 1 };
+      if (v.pakke_id) {
+        if (korg.some(function (x) { return x.id === v.pakke_id; })) { toast(esc(v.namn) + ' ligg alt i korga. Har du fleire, skann koden på kvar av dei.'); return false; }
+        l.id = v.pakke_id; l.g = v.gram; l.vekt = v.gram != null; l.kg = v.kilopris_ore != null ? v.kilopris_ore / 100 : null;
+        korg.push(l);
+      } else {
+        l.hylle = true;
+        if (v.tillegg) { ventarPaPant = true; mjolkVare = { l: l, flaske: v.tillegg }; pantTekst(v.tillegg.pris_ore / 100); $('#pantDlg').showModal(); return true; }
+        auk(function (x) { return x.kode === l.kode; }, l);
+      }
+      lagtTil(l.namn + (l.vekt ? ' ' + vekt(l.g) : ''));
+      return true;
+    }).catch(function (e) { apiFeil(e); return false; });
+  }
+  var mjolkVare = null;
+  function pantTekst(pris) {
+    $('#pantTekst').textContent = 'Set att den tomme flaska og ta ei full. Utan flaske kjøper du ei ny for ' + krDes(pris) + ', som du byter inn neste gong.';
+    $('#medPant').textContent = 'Nei, kjøp flaske (+ ' + krDes(pris) + ')';
+  }
   function lagtTil(tekst) {
     lagreKorg();
     if (navigator.vibrate) try { navigator.vibrate(40); } catch (e) {}
@@ -136,9 +181,10 @@
   }
   function mjolk(medPant) {
     var p = PROD.mjolk;
-    auk(function (x) { return x.hylle && x.pid === 'mjolk'; }, { hylle: true, pid: 'mjolk', namn: p.namn, kr: p.pris, n: 1 });
+    if (mjolkVare) p = { namn: mjolkVare.l.namn };
+    auk(function (x) { return x.hylle && x.pid === 'mjolk'; }, mjolkVare ? mjolkVare.l : { hylle: true, pid: 'mjolk', namn: p.namn, kr: p.pris, n: 1 });
     if (medPant) pantLinje(1);
-    $('#pantDlg').close(); ventarPaPant = false;
+    $('#pantDlg').close(); ventarPaPant = false; mjolkVare = null;
     lagtTil(p.namn + (medPant ? ' + ny flaske' : ', byte flaske'));
   }
 
@@ -172,7 +218,7 @@
     var s = sum();
     $('#sum').textContent = kr(s);
     $('#mva').textContent = 'Herav mva. ' + mva().map(function (m) { return m.sats + ' %: ' + kr(m.kr); }).join(' · ');
-    $('#betal').textContent = 'Betal ' + kr(s) + ' med Vipps';
+    if (!opptattOrdre) $('#betal').textContent = 'Betal ' + krDes(s) + ' med Vipps';
     $('#tal').textContent = varer(antal());
   }
 
@@ -182,7 +228,7 @@
     if (d.fjern != null) { korg.splice(+d.fjern, 1); lagreKorg(); teikn(); }
     else if (d.pluss != null) {
       var lp = korg[+d.pluss];
-      if (lp.pid === 'mjolk') leggTil(hylleKode('mjolk'));
+      if (lp.pid === 'mjolk') leggTil(lp.kode || hylleKode('mjolk'));
       else { lp.n = (lp.n || 1) + 1; lagreKorg(); teikn(); }
     }
     else if (d.minus != null) {
@@ -197,15 +243,16 @@
     else if (t.id === 'utanPant') mjolk(false);
     else if (t.id === 'skann' || t.id === 'skann2') opneSkannar();
     else if (t.id === 'ferdig') lukkSkannar();
-    else if (t.id === 'betal') $('#vipps').showModal();
-    else if (t.id === 'godkjenn') { $('#vipps').close(); fullfoer(); }
-    else if (t.id === 'avbryt') $('#vipps').close();
-    else if (t.id === 'opneTest' || t.id === 'opneTest2') $('#testvarer').showModal();
+    else if (t.id === 'betal') { if (API) startOrdre(); else $('#vipps').showModal(); }
+    else if (t.id === 'godkjenn') { $('#vipps').close(); if (API) testbetal(); else fullfoer(); }
+    else if (t.id === 'avbryt') { $('#vipps').close(); if (API) avbrytOrdre(); }
+    else if (t.id === 'opneTest' || t.id === 'opneTest2') { if (API) hentTestvarer(); $('#testvarer').showModal(); }
     else if (t.id === 'lukkTest') lukkTest();
     else if (t.id === 'skriv') { try { window.print(); } catch (err) {} }
     else if (t.id === 'nyHandel') { history.replaceState(null, '', base()); vis('#korg'); }
     else if (t.id === 'nullstill') { korg = []; seld = []; lager = { stk: {}, flaskerUte: 0, logg: [] }; lagreKorg(); lagre('seld2', seld); lagreLager(); teikn(); toast('Testdata nullstilt.'); }
   });
+  $('#vipps').addEventListener('cancel', function (e) { if (API) { e.preventDefault(); $('#avbryt').click(); } });
   $('#pantDlg').addEventListener('cancel', function (e) { e.preventDefault(); });
   function lukkTest() { var dl = $('#testvarer'); if (dl.open) dl.close(); }
 
@@ -226,6 +273,101 @@
     }).join('');
     korg = []; lagreKorg(); lagre('seld2', seld); teikn();
     vis('#takk');
+  }
+
+  // ---------- Betaling via serveren ----------
+  // «ordre» i lagringa: { nokkel, id, korg }. Nøkkelen blir lagra før kallet, så eit nytt forsøk etter
+  // nettbrot gir same ordre. Er korga endra i mellomtida, ber vi serveren erstatte den gamle ordren.
+  var ordre = hent('ordre', null), opptattOrdre = false;
+  function lagreOrdre(o) { ordre = o; lagre('ordre', o); }
+  function nyNokkel() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  }
+  function laasBetal(pa) { opptattOrdre = pa; $('#betal').disabled = pa; if (pa) $('#betal').textContent = 'Vent litt …'; else teikn(); }
+  function startOrdre() {
+    if (opptattOrdre) return;
+    var varer = korg.map(function (l) { return { kode: l.kode, antal: l.n || 1 }; }), no = JSON.stringify(varer), erstattar;
+    if (ordre && ordre.korg !== no) { erstattar = ordre.nokkel; ordre = null; }
+    if (!ordre) lagreOrdre({ nokkel: nyNokkel(), korg: no, erstattar: erstattar });
+    laasBetal(true);
+    api('ordre', { nokkel: ordre.nokkel, varer: varer, sum_ore: Math.round(sum() * 100), erstattar: ordre.erstattar }).then(function (o) {
+      if (o.status === 'betalt') return visKvittering(o);
+      if (o.status === 'avbroten') { lagreOrdre(null); opptattOrdre = false; return startOrdre(); }
+      ordre.id = o.id; lagreOrdre(ordre);
+      laasBetal(false); visTestbetaling(o);
+    }).catch(ordreFeil);
+  }
+  function visTestbetaling(o) {
+    $('#vippsSum').textContent = 'Beløp: ' + krDes(o.sum_ore / 100) + '. Varene er haldne av til deg i 10 minutt.';
+    $('#vipps').showModal();
+  }
+  function testbetal() {
+    laasBetal(true);
+    api('ordre/' + ordre.id + '/testbetal', {}).then(function (o) {
+      if (o.status === 'betalt') return visKvittering(o);
+      lagreOrdre(null); laasBetal(false); toast('Tida gjekk ut. Trykk betal ein gong til.', true);
+    }).catch(ordreFeil);
+  }
+  function avbrytOrdre() {
+    laasBetal(true);
+    api('ordre/' + ordre.id + '/avbryt', {}).then(function (o) {
+      if (o.status === 'betalt') return visKvittering(o); // godkjent i same augeblink
+      lagreOrdre(null); laasBetal(false);
+    }).catch(ordreFeil); // ordren blir ståande, og neste forsøk held fram med han
+  }
+  function ordreFeil(e) {
+    if (e && e.feil === 'alt_betalt') return api('ordre/' + e.ordre).then(visKvittering).catch(ordreFeil);
+    if (e && e.pakke && (e.feil === 'seld' || e.feil === 'ikkje_i_sal' || e.feil === 'gatt_ut')) {
+      korg = korg.filter(function (l) { return l.id !== e.pakke; }); lagreKorg();
+      e.melding += ' og er teken ut av korga';
+    }
+    laasBetal(false);
+    if (e && e.feil === 'pris_endra') return oppdaterPrisar();
+    if (e && e.melding && !/[.!?]$/.test(e.melding)) e.melding += '.';
+    apiFeil(e);
+  }
+  function oppdaterPrisar() {
+    Promise.all(korg.map(function (l) {
+      return api('vare/' + encodeURIComponent(l.kode)).then(function (v) {
+        l.kr = v.pris_ore / 100; l.mva = v.mva; if (v.kilopris_ore != null) l.kg = v.kilopris_ore / 100;
+      });
+    })).then(function () { lagreKorg(); teikn(); toast('Ein pris er endra. Sjå over korga før du betaler.', true); }).catch(apiFeil);
+  }
+  function visKvittering(o) {
+    $('#ordre').textContent = 'Ordre ' + o.id.slice(0, 8) + ' · ' + new Date(o.betalt).toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' }) + (o.test ? ' · TEST' : '');
+    $('#kvlinjer').innerHTML = o.linjer.map(function (l) {
+      var under = l.produkt_id === 'flaske' ? 'Ta med flaska neste gong og byt ho mot ei full'
+        : l.pakke_id ? (l.gram ? vekt(l.gram) + ' · ' : '') + 'Parti ' + esc(l.parti) : '';
+      return '<tr><td>' + esc(l.namn) + (l.pakke_id ? '' : ' × ' + l.antal) + (under ? '<small>' + under + '</small>' : '') + '</td><td>' + krDes(l.sum_ore / 100) + '</td></tr>';
+    }).join('');
+    $('#kvfot').innerHTML = '<tr><td>Sum</td><td>' + krDes(o.sum_ore / 100) + '</td></tr>' + o.mva.map(function (m) {
+      return '<tr class="mvarad"><td>Herav mva. ' + m.sats + ' %</td><td>' + krDes(m.ore / 100) + '</td></tr>';
+    }).join('');
+    // Fjern berre det som er betalt. Kunden kan ha skanna meir etterpå.
+    o.linjer.forEach(function (b) {
+      var i = korg.findIndex(function (l) { return b.pakke_id ? l.id === b.pakke_id : !l.id && (l.pid || 'flaske') === b.produkt_id; });
+      if (i < 0) return;
+      korg[i].n = (korg[i].n || 1) - b.antal;
+      if (b.pakke_id || korg[i].n <= 0) korg.splice(i, 1);
+    });
+    lagreOrdre(null); lagreKorg(); laasBetal(false); vis('#takk');
+  }
+  // Sida vart lasta på nytt medan ein ordre var i gang
+  function gjenoppta() {
+    if (!ordre || !ordre.id) return;
+    api('ordre/' + ordre.id).then(function (o) {
+      if (o.status === 'betalt') visKvittering(o);
+      else if (o.status === 'avbroten') lagreOrdre(null);
+      else if (o.test && ordre.korg === JSON.stringify(korg.map(function (l) { return { kode: l.kode, antal: l.n || 1 }; }))) visTestbetaling(o);
+    }).catch(function () {}); // neste trykk på «Betal» tek opp att same ordre
+  }
+  function hentTestvarer() {
+    $('#testliste').innerHTML = '<li>Hentar varer …</li>';
+    api('testvarer', {}).then(function (l) {
+      $('#testliste').innerHTML = l.map(function (v) {
+        return '<li><button class="btn" data-test="' + esc(v.kode) + '">' + esc(v.namn) + (v.gram ? ' ' + vekt(v.gram) : '') + '<span>' + krDes(v.pris_ore / 100) + '</span></button></li>';
+      }).join('');
+    }).catch(function (e) { $('#testliste').innerHTML = '<li>' + esc(e.melding || 'Fekk ikkje henta varene.') + '</li>'; });
   }
 
   // ---------- Skannar ----------
@@ -345,8 +487,9 @@
     var now = Date.now();
     if (sist[data] && now - sist[data] < 2500) return;
     sist[data] = now; morkeTeljar = 0; $('#morkt').hidden = true;
-    var ok = leggTil(data);
-    var ram = $('#ram'); ram.className = ok ? 'ok' : 'nei'; setTimeout(function () { ram.className = ''; }, 600);
+    Promise.resolve(leggTil(data)).then(function (ok) {
+      var ram = $('#ram'); ram.className = ok ? 'ok' : 'nei'; setTimeout(function () { ram.className = ''; }, 600);
+    });
   }
   function rammeUtsnitt(v) {
     // Kvar ramma ligg i videobiletet (video er object-fit: cover over heile skjermen).
@@ -534,15 +677,16 @@
     if (h.indexOf('#v=') === 0) {
       history.replaceState(null, '', base()); vis('#korg'); leggTil(h); return;
     }
-    if (h === '#etikettar') vis('#etikettar');
-    else if (h === '#lager') { teiknLager(); vis('#lager'); }
+    // Etikettar og lager her er berre testdata på telefonen, så dei høyrer til prototypen
+    if (h === '#etikettar' && !API) vis('#etikettar');
+    else if (h === '#lager' && !API) { teiknLager(); vis('#lager'); }
     else vis('#korg');
   }
   window.addEventListener('hashchange', ruting);
 
-  $('#pantTekst').textContent = 'Set att den tomme flaska og ta ei full. Utan flaske kjøper du ei ny for ' + kr(FLASKE) + ', som du byter inn neste gong.';
-  $('#medPant').textContent = 'Nei, kjøp flaske (+ ' + kr(FLASKE) + ')';
-  lagEtikettar();
+  pantTekst(FLASKE);
+  if (API) $('#protoLenkjer').hidden = true; else lagEtikettar();
   teikn();
   ruting();
+  if (API) gjenoppta();
 })();

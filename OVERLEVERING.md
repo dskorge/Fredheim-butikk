@@ -101,6 +101,13 @@ Lager og etikettar er same system: ein vektpakke blir til i databasen i det etik
 
 **Lagersida** (mobil, berre for oss): beholdning per produkt (stk, kg, eldste best før), knappar for innlegging av stk-varer, «uttak/svinn» per pakke ved skanning. Varsel i Home Assistant når best før nærmar seg.
 
+## Server (28.12.2026)
+Serveren ligg i det private repoet `fredheim-butikk-server` (Cloudflare Worker + D1) og dekkjer krav 1, 3 og 5 under, i testmodus. Vipps manglar.
+- `python3 build.py` byggjer prototypen som før (F1-kodar, alt på telefonen).
+- `FH_API=<serveradresse> python3 build.py` byggjer sida mot serveren (F2-kodar). Etikettar- og lagersidene er då skjulte.
+- Den offentlege sida er framleis prototypen. Etikettmalane i `etikettar/` lagar berre F1-kodar.
+- Testar: `python3 test/server_test.py` (heile kjøpet mot lokal server) og `test/lys_test.py` (lys med falske kamera).
+
 ## Krav til den ekte versjonen (med Vipps)
 1. **Serveren eig prisen.** QR-en skal berre innehalde ein tilfeldig pakke-ID (minst 64 bit) og ein HMAC-signatur. Vekt, pris og produkt blir slått opp i databasen.
 2. **Serveren lagar Vipps-betalinga** (ePayment API) med beløpet frå databasen. Nettlesaren sender berre lista med pakke-ID-ar.

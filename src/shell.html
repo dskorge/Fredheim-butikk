@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="fh-api" content="__API__">
 <meta name="theme-color" content="#F3ECDB">
 <title>Gardsbutikken – Fredheim gard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -175,7 +176,7 @@ body.skannar{overflow:hidden}
 </style>
 </head>
 <body>
-<div class="test"><span>Testmodus: ingen betaling blir gjennomført.</span><span><button id="opneTest" type="button">Testvarer</button> · <a href="#etikettar" style="color:var(--sand)">Etikettar</a> · <a href="#lager" style="color:var(--sand)">Lager</a></span></div>
+<div class="test"><span>Testmodus: ingen betaling blir gjennomført.</span><span><button id="opneTest" type="button">Testvarer</button><span id="protoLenkjer"> · <a href="#etikettar" style="color:var(--sand)">Etikettar</a> · <a href="#lager" style="color:var(--sand)">Lager</a></span></span></div>
 
 <header>
   <a class="logo" id="logo-src" href="#butikk" aria-label="Fredheim gard">__LOGO__</a>
@@ -268,6 +269,7 @@ body.skannar{overflow:hidden}
     <span class="testmerke">TESTMODUS</span>
     <h3>Her opnar Vipps-appen</h3>
     <p>I den ferdige løysinga blir du send til Vipps for å godkjenne beløpet. No blir ingen pengar trekte.</p>
+    <p id="vippsSum"></p>
     <div class="rad"><button class="btn solid" id="godkjenn" type="button">Simuler godkjent betaling</button><button class="btn" id="avbryt" type="button">Avbryt</button></div>
   </div>
 </dialog>
