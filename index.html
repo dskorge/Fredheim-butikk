@@ -427,6 +427,8 @@ body.skannar{overflow:hidden}
   function leggTil(txt) {
     if (ventarPaPant) return false;
     if (API) return leggTilFraServer(txt);
+    // F2-kodar høyrer til serveren. Etikettane peikar på framsida, så dei held når framsida sjølv går over.
+    if (/#v=F2\./.test(txt)) { location.href = 'server.html' + txt.slice(txt.indexOf('#v=')); return true; }
     var v = lesKode(txt);
     if (!v) { toast('Kjenner ikkje att denne koden.', true); return false; }
     if (v.feil) { toast(v.feil + '.', true); return false; }

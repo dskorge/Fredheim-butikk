@@ -99,6 +99,41 @@ try:
         lager = {h['id']: h['lager'] for h in http('GET', 'admin/lager')['hylle']}
         sal = http('GET', 'admin/sal')['linjer']; assert len(sal) == 5 and sum(l['sum_ore'] for l in sal) == 11200 + 303500, sal
         assert not feil, feil
+
+        # Sidene vi brukar sjølve, med serveradressa bytt til den lokale
+        shutil.copytree(ROT / 'etikettar', tmp / 'web/etikettar'); shutil.copytree(ROT / 'src', tmp / 'web/src'); shutil.copy(ROT / 'lager.html', tmp / 'web')
+        sj = tmp / 'web/etikettar/server.js'; sj.write_text(sj.read_text().replace('https://fredheim-butikk-server.dskorge.workers.dev', API))
+        subprocess.run([sys.executable, 'build.py', str(tmp / 'web/server.html')], cwd=ROT, env={**env, 'FH_API': API}, check=True)
+        g = ny(); g.goto(WEB + '/lager.html'); g.fill('#nokkel', 'feil'); g.click('#inn button'); toast(g, 'Feil nøkkel')
+        g.fill('#nokkel', 'lokal-admin'); g.click('#inn button'); g.wait_for_selector('#alt:not([hidden])')
+        g.click('[data-hylle=egg30][data-n="10"]'); toast(g, 'no 10'); g.click('[data-hylle=egg30][data-n="-1"]'); toast(g, 'no 9')
+        def deiglager(): return [x for x in http('GET', 'admin/lager')['pakkar'] if x['produkt_id'] == 'deig']
+        n = len(deiglager()); assert n
+        g.click('#kjot details[data-p=deig] summary'); g.locator('#kjot details[data-p=deig] [data-s=svinn]').first.click(); toast_ = g.locator('#toast button'); toast_.wait_for()
+        assert len(deiglager()) == n - 1; toast_.click(); g.wait_for_function("document.querySelector('#toast').textContent.includes('tilbake')"); assert len(deiglager()) == n
+        g.fill('#p_egg30', '155'); g.click('form[data-id=egg30] button'); toast(g, '155 kr'); g.wait_for_timeout(300)
+        g.screenshot(path='/tmp/s_lager.png', full_page=True); print('OK  lagersida: innlogging, telling, svinn med angre, pris')
+
+        g.goto(WEB + '/etikettar/skrivar.html'); g.wait_for_selector('body[data-klar="1"]'); assert 'innlogga' in g.inner_text('#srvTekst')
+        g.select_option('#produkt', 'morbrad'); g.fill('#kgPris', '549'); g.fill('#gram', '1035')
+        for k, v in dict(pKode='B2701', pRef='2701-1', pSlakta='2026-12-01', pFryst='2026-12-20', pBest='2027-12-20').items(): g.fill('#' + k, v)
+        g.fill('#kopiar', '2'); g.click('#skriv'); g.wait_for_function("document.querySelectorAll('#ko [data-fjern]').length === 2")
+        def mor(): return [x for x in http('GET', 'admin/lager')['pakkar'] if x['produkt_id'] == 'morbrad']
+        m = mor(); assert len(m) == 2 and m[0]['pris_ore'] == 56800 and json.loads(m[0]['detaljar'])['ref'] == '2701-1', m
+        g.click('[data-fjern="0"]'); g.wait_for_function("document.querySelectorAll('#ko [data-fjern]').length === 1"); assert len(mor()) == 1
+        # Nettbrot, så endra vekt: den første pakken skal ikkje liggje att
+        g.fill('#kopiar', '1'); g.fill('#gram', '500'); g.route('**/api/admin/pakke', lambda r: (r.fetch(), r.abort())); g.click('#skriv')
+        g.wait_for_function("document.querySelector('#melding').textContent.includes('Får ikkje kontakt')"); g.unroute('**/api/admin/pakke'); assert len(mor()) == 2
+        g.fill('#gram', '600'); g.click('#skriv'); g.wait_for_function("document.querySelectorAll('#ko [data-fjern]').length === 2")
+        assert sorted(x['gram'] for x in mor()) == [600, 1035], mor(); g.wait_for_timeout(500)
+        g.screenshot(path='/tmp/s_stasjon.png', full_page=True)
+        kode = g.evaluate("JSON.parse(localStorage.fhe_ko)[0].d.kode")
+        c.goto(WEB + '/#v=' + kode.split('#v=')[1]); c.reload(); c.wait_for_function("document.querySelector('#linjer').textContent.includes('Mørbrad')"); print('OK  etikettstasjonen registrerer pakkar, og koden kan kjøpast')
+
+        g.goto(WEB + '/etikettar/eggplakat.html'); g.wait_for_selector('body[data-klar="1"]')
+        assert 'frå butikkserveren' in g.inner_text('#kjelde') and '155 kr' in g.inner_text('#plakat').replace('\xa0', ' '), g.inner_text('#plakat')
+        g.screenshot(path='/tmp/s_plakat.png', full_page=True); print('OK  eggplakaten hentar pris og kode frå serveren')
+        assert not feil, feil
         print('ALT OK'); b.close()
 finally:
     for p in prosessar: os.killpg(p.pid, signal.SIGTERM)

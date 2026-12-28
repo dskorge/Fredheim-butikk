@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="nn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Lager · Fredheim gard</title>
+<style>
+@font-face { font-family: 'Young Serif'; src: url(etikettar/fonts/young-serif-latin-400-normal.woff2) format('woff2'); }
+:root { --ink: #5C4433; --paper: #F3ECDB; --lift: #FBF7EC; --red: #A44A2A; --sand: #CDB89C; --stone: #6B5E53; --rule: rgba(92,68,51,.22); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif; font-variant-numeric: lining-nums; }
+h1, h2, .stor { font-family: 'Young Serif', Georgia, serif; font-weight: 400; line-height: 1.1; margin: 0; }
+h1 { font-size: 2rem; } h2 { font-size: 1.4rem; margin: 30px 0 10px; }
+p { margin: 0; } small { display: block; color: var(--stone); font-size: .88rem; }
+main { max-width: 560px; margin: 0 auto; padding: 24px 18px 90px; }
+.topp { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+button, input { font: inherit; color: inherit; min-height: 48px; border: 1.5px solid var(--ink); background: transparent; border-radius: 0; padding: 6px 12px; }
+input { background: #fff; width: 100%; min-width: 0; }
+button { cursor: pointer; font-weight: 600; } button:disabled { opacity: .5; }
+button.fyll { background: var(--ink); color: var(--lift); }
+button.lenkje { border: 0; padding: 0; min-height: 44px; text-decoration: underline; font-weight: 400; }
+:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+.kort { background: var(--lift); border: 1px solid var(--rule); padding: 14px 16px; margin-bottom: 10px; }
+.stor { font-size: 1.25rem; } .tal { font-size: 1.9rem; } .neg, .raud { color: var(--red); }
+.fire { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+summary { cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
+.pk { border-top: 1px solid var(--rule); padding: 10px 0; margin-top: 10px; display: grid; gap: 6px; }
+.pk + .pk { margin-top: 0; }
+.to { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pris { display: grid; grid-template-columns: 1fr 96px 84px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+#inn { display: grid; gap: 12px; margin-top: 18px; }
+#toast { position: fixed; left: 18px; right: 18px; bottom: 18px; max-width: 524px; margin: 0 auto; background: var(--ink); color: var(--lift); padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#toast.feil { background: var(--red); } #toast button { border-color: var(--lift); }
+</style>
+</head>
+<body>
+<main>
+  <div class="topp"><h1>Lager</h1><button class="lenkje" id="ut" hidden>Logg ut</button></div>
+
+  <form id="inn" hidden>
+    <p>Berre for oss. Skriv inn nøkkelen (ADMIN_NOKKEL) éin gong. Han blir hugsa på denne telefonen.</p>
+    <input type="text" name="username" value="gardsbutikken" autocomplete="username" hidden>
+    <input id="nokkel" type="password" name="password" autocomplete="current-password" aria-label="Nøkkel" required>
+    <button class="fyll">Logg inn</button>
+  </form>
+
+  <div id="alt" hidden>
+    <p id="varsel" class="raud"></p>
+    <h2>Egg, mjølk og anna</h2>
+    <div id="hylle"></div>
+    <h2>Kjøt</h2>
+    <div id="kjot"></div>
+    <p><a href="etikettar/skrivar.html" style="color:inherit">Lag etikettar til nye pakkar</a></p>
+    <h2>Sal siste 7 dagar</h2>
+    <div id="sal" class="kort"></div>
+    <h2>Prisar</h2>
+    <small>Gjeld med ein gong for hyllevarer. Pakkar som alt har etikett, held prisen sin. Skriv ut ny eggplakat når eggprisen er endra.</small>
+    <div id="prisar"></div>
+  </div>
+</main>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="etikettar/server.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.FH_SERVER, $ = function (s) { return document.querySelector(s); }, L = null, tid;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function kr(ore) { return (ore / 100).toLocaleString('nb-NO', { maximumFractionDigits: 2, minimumFractionDigits: ore % 100 ? 2 : 0 }) + ' kr'; }
+  function kg(g) { return (g / 1000).toFixed(g < 1e4 ? 3 : 1).replace('.', ',') + ' kg'; }
+  function dato(d) { return d.slice(8) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4); }
+  function dagar(d) { return Math.round((new Date(d + 'T12:00') - new Date(new Date().toDateString() + ' 12:00')) / 864e5); }
+  function toast(t, feil, angre) {
+    var el = $('#toast'); el.className = feil ? 'feil' : ''; el.textContent = t; el.hidden = false;
+    if (angre) { var b = document.createElement('button'); b.textContent = 'Angre'; b.onclick = function () { el.hidden = true; angre(); }; el.appendChild(b); }
+    clearTimeout(tid); tid = setTimeout(function () { el.hidden = true; }, angre ? 8000 : 3000);
+  }
+
+  function hent() {
+    var sidan = new Date(Date.now() - 7 * 864e5).toISOString();
+    return Promise.all([S.api('lager'), S.api('sal?sidan=' + sidan)]).then(function (r) {
+      L = r[0]; $('#inn').hidden = true; $('#alt').hidden = $('#ut').hidden = false; teikn(); sal(r[1]);
+    });
+  }
+  function feil(e) {
+    if (e.status === 401) { S.loggUt(); $('#alt').hidden = $('#ut').hidden = true; $('#inn').hidden = false; }
+    toast(e.message, true);
+  }
+
+  function datoLinje(d) {
+    var n = dagar(d);
+    return n < 0 ? '<b class="raud">Gjekk ut ' + dato(d) + '</b>' : n <= 7 ? '<b class="raud">Best før ' + dato(d) + ' (' + (n === 0 ? 'i dag' : n === 1 ? '1 dag' : n + ' dagar') + ')</b>' : 'Best før ' + dato(d);
+  }
+  function teikn() {
+    var ute = L.pakkar.filter(function (p) { return dagar(p.best_for) < 0; }).length;
+    $('#varsel').textContent = ute ? (ute === 1 ? 'Éin pakke har' : ute + ' pakkar har') + ' gått ut på dato og kan ikkje seljast. Ta ' + (ute === 1 ? 'han' : 'dei') + ' ut av frysaren.' : '';
+    $('#hylle').innerHTML = L.hylle.filter(function (v) { return v.aktiv; }).map(function (v) {
+      return '<div class="kort"><div class="topp"><div><span class="stor">' + esc(v.namn) + '</span><small>' + kr(v.pris_ore) + (v.lager < 0 ? ' · fleire selde enn talt inn' : '') + '</small></div>' +
+        '<span class="stor tal' + (v.lager < 0 ? ' neg' : '') + '">' + (v.lager == null ? '–' : v.lager) + '</span></div><div class="fire">' +
+        [-1, 1, 5, 10].map(function (n) { return '<button data-hylle="' + esc(v.id) + '" data-n="' + n + '"' + (n > 0 ? ' class="fyll"' : '') + '>' + (n > 0 ? '+' : '−') + Math.abs(n) + '</button>'; }).join('') + '</div></div>';
+    }).join('');
+    var opne = [].map.call(document.querySelectorAll('#kjot details[open]'), function (d) { return d.dataset.p; }), g = {};
+    L.pakkar.forEach(function (p) { (g[p.produkt_id] = g[p.produkt_id] || []).push(p); }); // alt sortert på best før
+    $('#kjot').innerHTML = Object.keys(g).map(function (id) {
+      var l = g[id], sum = l.reduce(function (s, p) { return s + (p.gram || 0); }, 0);
+      return '<details class="kort" data-p="' + esc(id) + '"' + (opne.indexOf(id) >= 0 ? ' open' : '') + '><summary class="topp"><div><span class="stor">' + esc(l[0].namn) + '</span><small>' + (sum ? kg(sum) + ' · ' : '') + datoLinje(l[0].best_for) + '</small></div><span class="stor tal">' + l.length + '</span></summary>' +
+        l.map(function (p) {
+          return '<div class="pk"><div class="topp"><b>' + (p.gram ? kg(p.gram) + ' · ' : '') + kr(p.pris_ore) + '</b><small>Parti ' + esc(p.parti) + '</small></div><small>' + datoLinje(p.best_for) + '</small>' +
+            (p.status === 'reservert' ? '<small>Blir betalt av ein kunde no</small>' : '<div class="to"><button data-pk="' + esc(p.id) + '" data-s="uttak">Eige bruk</button><button data-pk="' + esc(p.id) + '" data-s="svinn">Kasta</button></div>') + '</div>';
+        }).join('') + '</details>';
+    }).join('') || '<p>Ingen pakkar på lager.</p>';
+    if (!$('#prisar').contains(document.activeElement)) $('#prisar').innerHTML = L.produkt.map(function (p) {
+      return '<form class="pris" data-id="' + esc(p.id) + '"><label for="p_' + esc(p.id) + '">' + esc(p.namn) + '<small>' + (p.type === 'vekt' ? 'per kg' : 'per stk') + '</small></label>' +
+        '<input id="p_' + esc(p.id) + '" type="number" inputmode="decimal" min="0.01" step="0.01" required value="' + (p.pris_ore ? p.pris_ore / 100 : '') + '"><button>Lagra</button></form>';
+    }).join('');
+  }
+  function sal(r) {
+    var v = {}, ordrar = {}, sum = 0;
+    r.linjer.forEach(function (l) { var x = v[l.namn] = v[l.namn] || { n: 0, ore: 0 }; x.n += l.antal; x.ore += l.sum_ore; sum += l.sum_ore; ordrar[l.ordre_id] = 1; });
+    var n = Object.keys(ordrar).length, test = r.linjer.some(function (l) { return l.test; });
+    $('#sal').innerHTML = n ? '<div class="topp"><span class="stor">' + kr(sum) + '</span><small>' + n + (n === 1 ? ' handel' : ' handlar') + (test ? ' · testsal' : '') + '</small></div>' +
+      Object.keys(v).map(function (k) { return '<div class="topp"><span>' + esc(k) + ' × ' + v[k].n + '</span><span>' + kr(v[k].ore) + '</span></div>'; }).join('') + (r.meir ? '<small>Viser berre dei 1 000 første linjene.</small>' : '') : 'Ingen sal enno.';
+  }
+
+  function status(id, s, t) {
+    return S.api('pakke/' + id + '/status', { status: s }).then(function () {
+      toast(t, false, s === 'lager' ? null : function () { status(id, 'lager', 'Pakken er tilbake på lager.').catch(feil); }); return hent();
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; var d = b.dataset;
+    if (b.id === 'ut') { S.loggUt(); location.reload(); }
+    else if (d.hylle) {
+      b.disabled = true;
+      S.api('produkt/' + d.hylle, { lager_pluss: +d.n }).then(function (p) {
+        L.hylle.forEach(function (h) { if (h.id === p.id) h.lager = p.lager; }); teikn(); toast(p.namn + ': no ' + p.lager);
+      }).catch(function (x) { b.disabled = false; feil(x); });
+    } else if (d.pk) { b.disabled = true; status(d.pk, d.s, d.s === 'svinn' ? 'Ført som kasta.' : 'Ført som eige bruk.').catch(function (x) { b.disabled = false; feil(x); }); }
+  });
+  document.addEventListener('submit', function (e) {
+    e.preventDefault(); var f = e.target;
+    if (f.id === 'inn') return S.loggInn($('#nokkel').value).then(function () { $('#nokkel').value = ''; return hent(); }).catch(feil);
+    var i = f.querySelector('input'); i.blur();
+    S.api('produkt/' + f.dataset.id, { pris_ore: Math.round(+i.value * 100) }).then(function (p) { toast(p.namn + ' kostar no ' + kr(p.pris_ore) + '.'); return hent(); }).catch(feil);
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && S.aktiv()) hent().catch(feil); });
+  if (S.aktiv()) hent().catch(function (e) { $('#ut').hidden = false; feil(e); }); else $('#inn').hidden = false;
+})();
+</script>
+</body>
+</html>

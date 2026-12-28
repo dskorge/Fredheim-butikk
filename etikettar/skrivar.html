@@ -62,10 +62,15 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
   .plass.tom { outline: none; }
 }
 [hidden] { display: none !important; }
+#srv { font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#srv input { width: 180px; min-height: 36px; padding: 4px 8px; }
+#srv button { min-height: 36px; padding: 4px 12px; border: 1px solid var(--sand); background: transparent; color: var(--papir); font: inherit; cursor: pointer; }
+#srv.av { color: #ffd9c9; }
 </style>
 </head>
 <body>
-<header><h1>Etikettstasjon</h1><span id="status">Koplar til …</span></header>
+<header><h1>Etikettstasjon</h1><span id="status">Koplar til …</span>
+<form id="srv"><span id="srvTekst"></span><input id="srvNokkel" type="password" autocomplete="current-password" placeholder="Nøkkel" aria-label="Nøkkel til butikkserveren"><button id="srvKnapp">Logg inn</button></form></header>
 <main>
 <form id="skjema" autocomplete="off">
   <div class="fanar" role="group" aria-label="Etikett">
@@ -184,12 +189,16 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 <script src="fjell.js"></script>
 <script src="maler.js"></script>
 <script src="produkt.js"></script>
+<script src="server.js"></script>
 <script>
 (function () {
   'use strict';
   var E = window.FH_ETIKETT, PR = window.FH_PRODUKT, $ = function (s) { return document.querySelector(s); };
   var type = 'kjot', fontCss = '', tenar = false, ko = lokal('ko') || [], sistArk = lokal('sistArk') || [], butikk = 'https://dskorge.github.io/Fredheim-butikk/', partier = [], prisar = {}, sistKode = '', sistZpl = '';
   function lokal(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem('fhe_' + k)); localStorage.setItem('fhe_' + k, JSON.stringify(v)); } catch (e) { return null; } }
+  // Med butikkserver: pakken blir registrert der, og QR-en får F2-kode utan pris. Utan: F1-kodar for prototypen.
+  var S = window.FH_SERVER, srv = null; // { mjolk: { kode, pris } } når vi er innlogga
+  var PROVE = '#v=F2.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAA'; // same lengd som ein ekte kode, berre til førehandsvising
   function api(sti, data) {
     return fetch('/api/' + sti, data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {})
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.feil || r.status); return j; }); });
@@ -244,7 +253,7 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
   function data(id) {
     var base = butikk;
     if (type === 'mjolk') {
-      return { tappa: $('#tappa').value, bestFor: $('#mBest').value, pris: +$('#mPris').value, kode: E.hylleKode(base, 'mjolk') };
+      return { tappa: $('#tappa').value, bestFor: $('#mBest').value, pris: +$('#mPris').value, kode: srv ? srv.mjolk : E.hylleKode(base, 'mjolk') };
     }
     var p = produkt(), g = Math.round(+$('#gram').value || 0), pa = lesParti();
     var krTot, kgPris;
@@ -253,7 +262,8 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
     var pakka = $('#pakka').value || iso(new Date());
     var dato = pa.fryst || pakka;
     var kode = '';
-    try { kode = E.pakkeKode(base, { id: id || 'P0000', produkt: p.id, g: g, kr: krTot, dato: E.ddmmaa(dato), parti: pa.kode || 'X' }); } catch (e) { melding(e.message, true); }
+    if (srv) kode = base + PROVE;
+    else try { kode = E.pakkeKode(base, { id: id || 'P0000', produkt: p.id, g: g, kr: krTot, dato: E.ddmmaa(dato), parti: pa.kode || 'X' }); } catch (e) { melding(e.message, true); }
     return { namn: p.namn, tekst: p.tekst, g: g, kr: krTot, kgPris: kgPris, slakta: pa.slakta, morna: pa.morna, fryst: pa.fryst, pakka: pakka, bestFor: pa.bestFor, holdbar: holdbar(pa, p),
       ref: pa.ref, slakteri: pa.slakteri, skjering: pa.skjering, kverna: !!p.kverna, kode: kode, parti: pa.kode,
       innhald: type === 'kasse' ? $('#innhald').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean) : [] };
@@ -285,6 +295,16 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
     if (tenar) return api('neste', { prefiks: 'P' }).then(function (r) { return r.id; });
     var n = (lokal('teljar') || 1000) + 1; lokal('teljar', n); return Promise.resolve('P' + n);
   }
+  // Registrerer pakken på serveren. ID-en blir laga her, så eit nytt forsøk etter nettbrot gir same pakke.
+  function nyPakke(id) {
+    var d = data(id), pa = lesParti();
+    return S.api('pakke', {
+      id: id, produkt: produkt().id, gram: d.g, parti: d.parti, pakka: d.pakka, best_for: d.bestFor,
+      kilopris_ore: type === 'kjot' ? Math.round(d.kgPris * 100) : undefined, pris_ore: type === 'kasse' ? Math.round(d.kr * 100) : undefined,
+      detaljar: { ref: pa.ref, slakteri: pa.slakteri, skjering: pa.skjering, slakta: d.slakta, morna: d.morna, fryst: d.fryst, holdbar: d.holdbar }
+    }).then(function (r) { d.kode = r.url; d.kr = r.pris_ore / 100; d.produktId = produkt().id; return { d: d, id: id, kopiar: 1 }; });
+  }
+  var ventande = [], ventandeFor = ''; // ID-ar frå eit forsøk som feila, og kva dei gjaldt
   function sjekkData(d) {
     if (type !== 'mjolk') {
       if (!d.g) throw new Error('Manglar vekt.');
@@ -301,6 +321,19 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
     if (type === 'mjolk') { var dm = data(null); sjekkData(dm); return Promise.resolve([{ d: dm, id: null, kopiar: kopiar }]); }
     sjekkData(data('P0000'));
     var ut = [], kjede = Promise.resolve();
+    if (srv) {
+      var no = JSON.stringify(data('x')) + kopiar;
+      if (ventande.length && no !== ventandeFor) { // skjemaet er endra: ta dei gamle ut av lageret (409 = vart aldri laga)
+        ventande.forEach(function (id) { kjede = kjede.then(function () { return S.api('pakke/' + id + '/status', { status: 'uttak' }).catch(function (e) { if (e.status !== 409) throw e; }); }); });
+        kjede = kjede.then(function () { ventande = []; return lagEtikettar(); });
+        return kjede;
+      }
+      ventandeFor = no;
+      while (ventande.length < kopiar) ventande.push(S.nyId());
+      return ventande.slice(0, kopiar).reduce(function (p, id) {
+        return p.then(function () { return nyPakke(id); }).then(function (u) { ut.push(u); });
+      }, kjede).then(function () { ventande = []; return ut; });
+    }
     for (var i = 0; i < kopiar; i++) kjede = kjede.then(nyId).then(function (id) { ut.push({ d: data(id), id: id, kopiar: 1 }); });
     return kjede.then(function () { return ut; });
   }
@@ -311,7 +344,7 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
       slakta: d.slakta || '', morna: d.morna || '', fryst: d.fryst || '', pakka: d.pakka || d.tappa || '', best_for: d.bestFor, holdbar: d.holdbar || '',
       kode: d.kode, modus: utskrift === 'a4' ? 'samla' : $('#modus').value, kopiar: u.kopiar, utskrift: utskrift };
   }
-  function produktId(d) { var m = /#v=F1\.[^.]+\.([^.]+)\./.exec(d.kode || ''); return m ? m[1] : produkt().id; }
+  function produktId(d) { if (d.produktId) return d.produktId; var m = /#v=F1\.[^.]+\.([^.]+)\./.exec(d.kode || ''); return m ? m[1] : produkt().id; }
   function zplFor(liste) {
     return liste.reduce(function (p, u) {
       return p.then(function (acc) { var et = mal(u.d, $('#modus').value); return E.teikn(et.svg, et.w, et.h).then(function (c) { return acc + E.zpl(c, u.kopiar); }); });
@@ -374,7 +407,13 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
       return '<li><span>' + k.id + ' · ' + k.d.namn + (k.d.g ? ' · ' + E.vekt(k.d.g) : '') + ' · ' + E.kr(k.d.kr) + '</span><button type="button" data-fjern="' + i + '" aria-label="Fjern">Fjern</button></li>';
     }).join('') : '<li>Ingen etikettar enno.</li>';
   }
-  $('#ko').addEventListener('click', function (e) { var b = e.target.closest('[data-fjern]'); if (b) { ko.splice(+b.dataset.fjern, 1); lagreKo(); teiknArk(); } });
+  $('#ko').addEventListener('click', function (e) { var b = e.target.closest('[data-fjern]'); if (b) taUt([ko[+b.dataset.fjern]]); });
+  // Ein etikett som aldri blir skriven ut, skal ikkje liggje att som vare på serveren.
+  function taUt(liste) {
+    Promise.all(liste.map(function (k) { return srv && /#v=F2\./.test(k.d.kode) ? S.api('pakke/' + k.id + '/status', { status: 'uttak' }) : null; }))
+      .then(function () { ko = ko.filter(function (k) { return liste.indexOf(k) < 0; }); lagreKo(); teiknArk(); })
+      .catch(function (e) { melding('Fekk ikkje fjerna: ' + e.message, true); });
+  }
 
   function kalib() { return { dx: +$('#kdx').value || 0, dy: +$('#kdy').value || 0, sx: (+$('#ksx').value || 100) / 100, sy: (+$('#ksy').value || 100) / 100, u: Math.max(0, +$('#utfall').value || 0) }; }
   function mm(n) { return (Math.round(n * 1000) / 1000) + 'mm'; }
@@ -454,7 +493,7 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
     var sider = []; ['kjot', 'kasse'].forEach(function (t) { if (g[t].length) sider = sider.concat(lagSider(t, g[t], 1)); });
     melding('Skriv ut att ' + sistArk.length + ' etikettar (same pakke-ID, ikkje logga på nytt).'); skrivSider(sider);
   });
-  $('#tomKo').addEventListener('click', function () { ko = []; lagreKo(); teiknArk(); });
+  $('#tomKo').addEventListener('click', function () { taUt(ko.slice()); });
   $('#loggCsv').addEventListener('click', function () {
     var lg = lokal('logg') || []; if (!lg.length) return melding(tenar ? 'Loggen på Huben ligg i etikettar/data/pakkar.csv.' : 'Ingen logg enno.', true);
     var felt = ['tid', 'pakke', 'produkt', 'namn', 'gram', 'kr', 'kgpris', 'parti', 'ref', 'slakteri', 'skjering', 'slakta', 'morna', 'fryst', 'pakka', 'best_for', 'holdbar', 'kode', 'utskrift'];
@@ -504,9 +543,32 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
     var i = $('#parti').value; if (i === '') { partier.push(p); i = partier.length - 1; } else partier[+i] = p;
     lokal('parti', +i); (tenar ? api('partier', partier) : Promise.resolve(lokal('partier', partier))).then(function () { fyllPartier(); melding('Parti lagra.'); });
   });
-  ['#kgPris', '#kassePris'].forEach(function (s) { $(s).addEventListener('change', function () { prisar[produkt().id] = +$(s).value; tenar ? api('prisar', prisar) : lokal('prisar', prisar); }); });
+  ['#kgPris', '#kassePris'].forEach(function (s) { $(s).addEventListener('change', function () { prisar[produkt().id] = +$(s).value;
+    if (srv) return S.api('produkt/' + produkt().id, { pris_ore: Math.round(+$(s).value * 100) }).then(function () { melding('Prisen er lagra på serveren og gjeld nye pakkar.'); }).catch(function (e) { melding('Pris: ' + e.message, true); });
+    tenar ? api('prisar', prisar) : lokal('prisar', prisar); }); });
   $('#skjema').addEventListener('input', teikn);
   $('#tappa').addEventListener('change', function () { $('#mBest').value = plussDagar($('#tappa').value, PR.mjolk.dagar); teikn(); });
+
+  // ---------- Butikkserver ----------
+  function visSrv(feil) {
+    $('#srv').className = srv ? '' : 'av'; $('#srvNokkel').hidden = !!srv;
+    $('#srvTekst').textContent = srv ? 'Butikkserver: innlogga' : (feil ? feil + ' ' : '') + 'Utan server (berre testkodar)';
+    $('#srvKnapp').textContent = srv ? 'Logg ut' : 'Logg inn';
+  }
+  function koplaServer(nokkel) {
+    return (nokkel ? S.loggInn(nokkel) : S.api('lager')).then(function (l) {
+      return S.api('hyllekode/mjolk').then(function (m) {
+        l.produkt.forEach(function (p) { if (p.pris_ore) prisar[p.id] = p.pris_ore / 100; });
+        srv = { mjolk: m.url }; $('#mPris').value = prisar.mjolk; $('#mPris').readOnly = true; visSrv();
+      });
+    });
+  }
+  $('#srv').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (srv) { S.loggUt(); location.reload(); return; }
+    koplaServer($('#srvNokkel').value).then(function () { $('#srvNokkel').value = ''; if (type !== 'mjolk') produktByte(); teikn(); })
+      .catch(function (err) { visSrv(err.message); });
+  });
 
   // ---------- Start ----------
   var idag = iso(new Date());
@@ -521,7 +583,8 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
       return Promise.all([api('partier'), api('prisar')]);
     }).then(function (r) { partier = r[0] || []; prisar = r[1] || {}; })
       .catch(function () { tenar = false; $('#status').textContent = 'Demo utan etikettstasjon (vekt for hand, ZPL blir lasta ned)'; partier = lokal('partier') || []; prisar = lokal('prisar') || {}; });
-  }).then(function () { fyllPartier(); settType('kjot'); document.body.dataset.klar = '1'; });
+  }).then(function () { return S.aktiv() ? koplaServer().catch(function (e) { visSrv(e.message); }) : visSrv(); })
+    .then(function () { fyllPartier(); settType('kjot'); document.body.dataset.klar = '1'; });
 })();
 </script>
 </body>

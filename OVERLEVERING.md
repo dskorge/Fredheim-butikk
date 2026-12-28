@@ -106,7 +106,9 @@ Serveren ligg i det private repoet `fredheim-butikk-server` (Cloudflare Worker +
 - `python3 build.py` byggjer prototypen som før (F1-kodar, alt på telefonen).
 - `FH_API=<serveradresse> python3 build.py` byggjer sida mot serveren (F2-kodar). Etikettar- og lagersidene er då skjulte.
 - `server.html` er testsida mot serveren: `FH_API=https://fredheim-butikk-server.dskorge.workers.dev python3 build.py server.html`. Bygg både ho og `index.html` når `src/` er endra.
-- Den offentlege sida er framleis prototypen. Etikettmalane i `etikettar/` lagar berre F1-kodar.
+- Framsida er framleis prototypen. Skannar nokon ein F2-kode der, blir han send vidare til `server.html`.
+- `lager.html` er lagersida mot serveren (teljing, uttak/svinn, sal, prisar). `etikettar/skrivar.html` og `etikettar/eggplakat.html` brukar serveren når ein er innlogga; elles lagar dei F1-kodar som før.
+- Innlogging er `ADMIN_NOKKEL`, lagra i `localStorage` på eininga (`etikettar/server.js`). Verkar berre frå GitHub Pages, ikkje når stasjonen køyrer på Huben (CORS). Bør bytast ut med personleg innlogging før ekte sal.
 - Testar: `python3 test/server_test.py` (heile kjøpet mot lokal server) og `test/lys_test.py` (lys med falske kamera).
 
 ## Krav til den ekte versjonen (med Vipps)
