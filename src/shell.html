@@ -105,11 +105,15 @@ body[data-vis=lager] #botn,body[data-vis=etikettar] #botn,body[data-vis=varer] #
 /* gåvekort */
 .gk-rad{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--lift);border:1px solid var(--rule);border-left:4px solid var(--ok);padding:12px 14px;margin-top:18px}
 .gk-rad small{display:block;color:var(--stone);font-size:.9rem}
+.gk-val{display:grid;justify-items:end;gap:2px;flex:none}
+.gk-val .fjern{padding:7px 0;min-height:36px}
 .belop{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .belop .btn{min-height:50px}
 .belop .btn[aria-pressed=true]{background:var(--ink);color:var(--lift)}
-#gaveDlg label{display:block;margin-top:14px;font-weight:600}
-#gaveBelop{display:block;width:100%;min-height:50px;margin-top:6px;padding:8px 12px;border:1.5px solid var(--ink);background:#fff;font:inherit;color:inherit;border-radius:0}
+#gaveDlg label,#delDlg label{display:block;margin-top:14px;font-weight:600}
+#gaveBelop,#delBelop{display:block;width:100%;min-height:50px;margin-top:6px;padding:8px 12px;border:1.5px solid var(--ink);background:#fff;font:inherit;color:inherit;border-radius:0}
+#delHint{min-height:1.5em;margin:10px 0 6px;color:var(--red)}
+#saldoSum{font-family:var(--display);font-size:2.6rem;line-height:1.1;margin:10px 0 4px;color:var(--ink)}
 #gaveHint{min-height:3em;margin:10px 0 6px}
 .gk{background:var(--ink);color:var(--paper);padding:24px 20px;text-align:center}
 .gk h2{font-size:2rem;margin-top:10px}
@@ -239,6 +243,7 @@ body.skannar{overflow:hidden}
       <div class="stabel">
         <a class="btn" href="#varer">Varer og prisar</a>
         <button class="btn" type="button" data-gave>Kjøp gåvekort</button>
+        <button class="btn" type="button" id="sjekkSaldo">Sjekk saldo på gåvekort</button>
         <button class="btn" type="button" id="siste" hidden>Sjå siste kvittering</button>
       </div>
     </div>
@@ -312,7 +317,7 @@ body.skannar{overflow:hidden}
 
 <div id="skannar" hidden>
   <video id="video" muted playsinline></video>
-  <div class="sk-topp" style="padding-right:80px"><p class="caps">Skann vare</p><h2>Hald koden inne i ramma</h2></div>
+  <div class="sk-topp" style="padding-right:80px"><p class="caps">Skann vare</p><h2 id="skTittel">Hald koden inne i ramma</h2></div>
   <div id="ram"></div>
   <button id="lys" type="button" hidden aria-label="Slå på lys" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 2h10l-2 6H9z"/><path d="M9 8v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V8"/><path d="M12 13v3"/></svg></button>
   <p id="morkt" hidden></p>
@@ -350,6 +355,26 @@ body.skannar{overflow:hidden}
     <input id="gaveBelop" type="number" inputmode="numeric" min="100" max="5000" step="1" placeholder="100–5 000 kr">
     <p id="gaveHint" role="status"></p>
     <div class="rad"><button class="btn solid" id="gaveOk" type="button">Legg i korga</button><button class="btn" id="gaveAvbryt" type="button">Avbryt</button></div>
+  </div>
+</dialog>
+
+<dialog id="delDlg" aria-labelledby="delTittel">
+  <div class="dl">
+    <h3 id="delTittel">Kor mykje vil du bruke?</h3>
+    <p id="delTekst"></p>
+    <label for="delBelop">Beløp frå gåvekortet</label>
+    <input id="delBelop" type="number" inputmode="numeric" min="1" step="1">
+    <p id="delHint" role="status"></p>
+    <div class="rad"><button class="btn solid" id="delOk" type="button">Bruk dette beløpet</button><button class="btn" id="delAlt" type="button">Bruk så mykje som mogleg</button><button class="btn" id="delAvbryt" type="button">Avbryt</button></div>
+  </div>
+</dialog>
+
+<dialog id="saldoDlg" aria-labelledby="saldoNr">
+  <div class="dl">
+    <h3 id="saldoNr"></h3>
+    <p id="saldoSum"></p>
+    <p id="saldoTekst" style="margin-top:0"></p>
+    <div class="rad"><button class="btn solid" id="saldoBruk" type="button">Bruk kortet no</button><button class="btn" id="saldoLukk" type="button">Lukk</button></div>
   </div>
 </dialog>
 

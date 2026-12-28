@@ -155,8 +155,12 @@
   function leggTilFraServer(txt) {
     var m = String(txt).match(/F2\.[A-Za-z0-9_~-]+\.[A-Za-z0-9_-]+/);
     if (!m) { toast(/F1\./.test(txt) ? 'Dette er ein gammal testetikett.' : 'Kjenner ikkje att denne koden.', true); return Promise.resolve(false); }
+    var berreSaldo = saldoModus;
     return api('vare/' + encodeURIComponent(m[0])).then(function (v) {
       if (ventarPaPant) return false;
+      if (berreSaldo && v.type === 'gavekort_bruk') return visSaldo(m[0], v);
+      if (berreSaldo && v.type !== 'gavekort_kjop') { toast('Dette er ikkje eit gåvekort.', true); return false; }
+      if (berreSaldo) { toast(v.status === 'seld' ? 'Skann koden inni konvolutten for å sjå saldoen.' : 'Dette gåvekortet er ikkje betalt enno.', true, 5000); return false; }
       if (v.type === 'gavekort_bruk') return leggTilKort(m[0], v);
       if (v.type === 'gavekort_kjop') {
         if (v.status === 'seld') { toast('Dette gåvekortet er alt betalt. Skann koden inni konvolutten for å bruke det.', true, 5000); return false; }
@@ -209,7 +213,8 @@
 
   // ---------- Gåvekort (berre med server) ----------
   // Kjøp: ei linje i korga med «gave». Fysisk kort har kode frå konvolutten, digitalt kort har ikkje.
-  // Bruk: korta kunden har skanna ligg i «kort» [{ kode, nr, saldo, utloper }] og blir trekte frå summen.
+  // Bruk: korta kunden har skanna ligg i «kort» [{ kode, nr, saldo, utloper, maks }] og blir trekte frå summen.
+  // «maks» er sett når kunden vil bruke berre litt av kortet.
   var kort = API ? hent('kort', []) : [], gave = null;
   function lagreKort() { lagre('kort', kort); }
   function opneGave(k) {
@@ -243,23 +248,55 @@
   // Same rekning som serveren: korta blir brukte i rekkjefølgje, og aldri på nye gåvekort
   function trekk() {
     var rest = korg.reduce(function (t, l) { return l.gave ? t : t + l.kr * (l.n || 1); }, 0);
-    return kort.map(function (k) { var b = Math.min(rest, k.saldo); rest -= b; return b; });
+    return kort.map(function (k) { var b = Math.min(rest, k.saldo, k.maks || Infinity); rest -= b; return b; });
   }
   function aBetale() { return Math.round((sum() - trekk().reduce(function (a, b) { return a + b; }, 0)) * 100) / 100; }
   function teiknKort() {
     var t = trekk();
     $('#korta').innerHTML = kort.map(function (k, i) {
-      return '<div class="gk-rad"><div><b>Gåvekort nr. ' + k.nr + '</b><small>' + (t[i] ? 'Dekkjer ' + krDes(t[i]) + ' · att på kortet: ' + krDes(k.saldo - t[i]) : krDes(k.saldo) + ' å bruke · gjeld til ' + isoDato(k.utloper)) +
-        '</small></div><button class="fjern" data-kort="' + i + '">Fjern</button></div>';
+      return '<div class="gk-rad"><div><b>Gåvekort nr. ' + k.nr + '</b><small>' + (t[i] ? (k.maks ? 'Brukar ' : 'Dekkjer ') + krDes(t[i]) + ' · att på kortet: ' + krDes(k.saldo - t[i]) : krDes(k.saldo) + ' å bruke · gjeld til ' + isoDato(k.utloper)) +
+        '</small></div><div class="gk-val"><button class="fjern" data-delkort="' + i + '">Vel beløp</button><button class="fjern" data-kort="' + i + '">Fjern</button></div></div>';
     }).join('');
   }
-  function oppdaterKort() {
+  // ---- Bruke berre litt av kortet ----
+  var delKort = null;
+  function opneDel(i) {
+    delKort = kort[i];
+    $('#delTekst').textContent = 'Det er ' + krDes(delKort.saldo) + ' på kortet. Resten av handelen betaler du med Vipps.';
+    $('#delBelop').value = delKort.maks || ''; $('#delHint').textContent = ''; $('#delDlg').showModal();
+  }
+  function brukDel(alt) {
+    var n = +$('#delBelop').value;
+    if (alt) delete delKort.maks;
+    else if (!Number.isInteger(n) || n < 1 || n > delKort.saldo) { $('#delHint').textContent = 'Skriv heile kroner, frå 1 til ' + krDes(Math.floor(delKort.saldo)) + '.'; return; }
+    else delKort.maks = n;
+    $('#delDlg').close(); lagreKort(); teikn();
+  }
+  // ---- Sjekke saldo utan å handle: skannaren viser saldoen, og kortet blir ikkje lagt til ----
+  var saldoModus = false, saldoKort = null;
+  function visSaldo(kode, v) {
+    saldoKort = { kode: kode, v: v }; lukkSkannar();
+    $('#saldoNr').textContent = 'Gåvekort nr. ' + v.nr; $('#saldoSum').textContent = krDes(v.saldo_ore / 100);
+    $('#saldoTekst').textContent = v.saldo_ore ? 'Att på kortet. Gjeld til ' + isoDato(v.utloper) + '.' : 'Kortet er brukt opp.';
+    $('#saldoBruk').hidden = !v.saldo_ore || kort.some(function (k) { return k.kode === kode; });
+    if (!$('#saldoDlg').open) $('#saldoDlg').showModal();
+    return true;
+  }
+  // Ein annan kan ha brukt av kortet sidan sist. Ikkje når ein ordre er i gang, for då er beløpet halde av til han.
+  function friskKort() {
+    if (!kort.length || ordre) return;
+    var saldo = function () { return JSON.stringify(kort.map(function (k) { return k.saldo; })); }, for_ = saldo();
+    hentKort().then(function () { if (saldo() !== for_) toast('Saldoen på gåvekortet er oppdatert.', false, 4000); }).catch(function () {});
+  }
+  function hentKort() {
     return Promise.all(kort.map(function (k) {
       return api('vare/' + encodeURIComponent(k.kode)).then(function (v) { k.saldo = v.saldo_ore / 100; return k; }, function (e) { if (!e.feil) throw e; return null; });
     })).then(function (l) {
       kort = l.filter(function (k) { return k && k.saldo > 0; }); lagreKort(); teikn();
-      toast('Gåvekortet er endra. Sjå over summen før du betaler.', true, 4000);
-    }).catch(apiFeil);
+    });
+  }
+  function oppdaterKort() {
+    return hentKort().then(function () { toast('Gåvekortet er endra. Sjå over summen før du betaler.', true, 4000); }).catch(apiFeil);
   }
   // Digitale kort på kvitteringa: QR-koden er sjølve kortet
   function teiknGavekorta(o) {
@@ -363,6 +400,13 @@
     }
     else if (d.test != null) { lukkTest(); leggTil(d.test); }
     else if (t.id === 'angre') angre();
+    else if (d.delkort != null) opneDel(+d.delkort);
+    else if (t.id === 'delOk') brukDel(false);
+    else if (t.id === 'delAlt') brukDel(true);
+    else if (t.id === 'delAvbryt') $('#delDlg').close();
+    else if (t.id === 'sjekkSaldo') { opneSkannar(); saldoModus = true; $('#skTittel').textContent = 'Skann koden på gåvekortet'; }
+    else if (t.id === 'saldoBruk') { $('#saldoDlg').close(); leggTilKort(saldoKort.kode, saldoKort.v); }
+    else if (t.id === 'saldoLukk') $('#saldoDlg').close();
     else if (d.kort != null) { kort.splice(+d.kort, 1); lagreKort(); teikn(); }
     else if (d.belop != null) { $('#gaveBelop').value = d.belop; gaveHint(); }
     else if (d.gave != null) opneGave();
@@ -386,6 +430,7 @@
   });
   $('#vipps').addEventListener('cancel', function (e) { if (API) { e.preventDefault(); $('#avbryt').click(); } });
   $('#gaveBelop').addEventListener('input', gaveHint);
+  $('#delBelop').addEventListener('input', function () { $('#delHint').textContent = ''; });
   $('#gaveDlg').addEventListener('cancel', function (e) { e.preventDefault(); lukkGave(); });
   $('#pantDlg').addEventListener('cancel', function (e) { e.preventDefault(); });
   function lukkTest() { var dl = $('#testvarer'); if (dl.open) dl.close(); }
@@ -420,7 +465,7 @@
   function laasBetal(pa) { opptattOrdre = pa; $('#betal').disabled = pa; if (pa) $('#betal').textContent = 'Vent litt …'; else teikn(); }
   // Det serveren skal ha. Endrar det seg, må ordren erstattast.
   function innhald() {
-    return { varer: korg.map(function (l) { return l.gave ? { kode: l.kode, gavekort_ore: l.kr * 100 } : { kode: l.kode, antal: l.n || 1 }; }), gavekort: kort.map(function (k) { return k.kode; }) };
+    return { varer: korg.map(function (l) { return l.gave ? { kode: l.kode, gavekort_ore: l.kr * 100 } : { kode: l.kode, antal: l.n || 1 }; }), gavekort: kort.map(function (k) { return k.maks ? { kode: k.kode, maks_ore: k.maks * 100 } : k.kode; }) };
   }
   function startOrdre() {
     if (opptattOrdre) return;
@@ -739,7 +784,7 @@
   }
   function kamFeil() { $('#kamfeil').hidden = false; }
   function lukkSkannar() {
-    skannarOkt++; leitar = false;
+    skannarOkt++; leitar = false; saldoModus = false; $('#skTittel').textContent = 'Hald koden inne i ramma';
     clearInterval(loop); loop = null;
     if (straum) { straum.getTracks().forEach(function (t) { t.stop(); }); straum = null; }
     spor = null; lysPa = false;
@@ -844,9 +889,9 @@
   window.addEventListener('hashchange', ruting);
 
   pantTekst(FLASKE);
-  document.querySelectorAll('[data-gave]').forEach(function (b) { b.hidden = !API; });
+  document.querySelectorAll('[data-gave],#sjekkSaldo').forEach(function (b) { b.hidden = !API; });
   if (API) $('#protoLenkjer').hidden = true; else lagEtikettar();
   teikn();
   ruting();
-  if (API) gjenoppta();
+  if (API) { friskKort(); gjenoppta(); }
 })();
