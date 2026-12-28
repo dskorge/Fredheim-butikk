@@ -118,7 +118,7 @@ body[data-vis=lager] #botn,body[data-vis=etikettar] #botn{display:none}
 #lys[hidden]{display:none}
 #lys svg{width:26px;height:26px}
 #lys.pa{background:var(--paper);color:var(--ink)}
-#morkt{position:absolute;z-index:2;left:50%;top:calc(44% + min(33vw,140px) + 18px);transform:translateX(-50%);background:rgba(18,13,9,.75);color:var(--paper);padding:8px 14px;font-size:.92rem;white-space:nowrap}
+#morkt{position:absolute;z-index:2;left:50%;top:calc(44% + min(33vw,140px) + 18px);transform:translateX(-50%);background:rgba(18,13,9,.75);color:var(--paper);padding:8px 14px;font-size:.92rem;width:max-content;max-width:88vw;text-align:center}
 #morkt[hidden]{display:none}
 #kamfeil{position:relative;z-index:2;margin:20vh var(--g) 0;background:var(--lift);padding:20px;color:var(--ink)}
 #kamfeil h3{font-size:1.3rem;margin-bottom:6px}
@@ -253,7 +253,7 @@ body.skannar{overflow:hidden}
 
 <div id="skannar" hidden>
   <video id="video" muted playsinline></video>
-  <div class="sk-topp"><p class="caps">Skann vare</p><h2>Hald koden inne i ramma</h2></div>
+  <div class="sk-topp" style="padding-right:80px"><p class="caps">Skann vare</p><h2>Hald koden inne i ramma</h2></div>
   <div id="ram"></div>
   <button id="lys" type="button" hidden aria-label="Slå på lys" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 2h10l-2 6H9z"/><path d="M9 8v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V8"/><path d="M12 13v3"/></svg></button>
   <p id="morkt" hidden></p>
