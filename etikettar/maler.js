@@ -16,7 +16,7 @@
 
   var DPMM = 8; // punkt per mm på ein 203 dpi-skrivar
   var FARGE = { fjellbrun: '#5C4433', ramjolk: '#F3ECDB', lysbrun: '#7D5E45', raud: '#A44A2A' };
-  var SER = "Fraunces, Georgia, serif", SAN = "'Instrument Sans', Arial, sans-serif";
+  var SER = "'Young Serif', Georgia, serif", SAN = "'Instrument Sans', Arial, sans-serif";
   var ADR = { namn: 'Fredheim gard', veg: 'Vanylvsvegen 642', post: '6142 Eidså' };
 
   // ---------- Hjelparar ----------
@@ -34,7 +34,7 @@
     return w + (sperring || 0) * storleik * Math.max(0, tekst.length - 1);
   }
 
-  // Tekst: o = { s: storleik mm, d: true (Fraunces), v: vekt, f: farge, a: 'end'|'middle', sp: sperring em, maks: mm,
+  // Tekst: o = { s: storleik mm, d: true (Young Serif), v: vekt, f: farge, a: 'end'|'middle', sp: sperring em, maks: mm,
   //            min: minste storleik mm ved for lang tekst (deretter blir teikna pressa saman, x-høgda blir ståande) }
   // Instrument Sans har x-høgd ≈ 0,5 × storleik, så 2,4 mm gir ≈ 1,2 mm x-høgd (krav for obligatorisk informasjon).
   var MIN = 2.4;
@@ -235,7 +235,7 @@
       s += rekt(-3, -3, W + 6, bandH + 3, P.band);
       s += fjell(0, bandH - fjellH(fjW), fjW + 0.2, P.fjell) + fjellUtfall(0, bandH - fjellH(fjW), fjW + 0.2, P.fjell, o.utfall);
       s += tekst(4, 6.6, 'FREDHEIM GARD · EIDSÅ', { v: 600, s: 2.1, sp: 0.24, f: P.bandtekst });
-      s += tekst(4, 40.5, 'Heilmelk', { d: true, v: 600, s: 11, f: P.tittel });
+      s += tekst(4, 40.5, 'Heilmjølk', { d: true, v: 600, s: 11, f: P.tittel });
       s += tekst(4, 46.4, 'PASTEURISERT · IKKJE HOMOGENISERT', { v: 600, s: 2.3, sp: 0.12, f: P.tekst, maks: 72 });
       s += tekst(4, 53.6, '1 liter', { d: true, v: 600, s: 5.2, f: P.tittel });
       s += linje(4, 57.6, 76, 57.6, 0.3, P.aksent);
@@ -311,7 +311,7 @@
   // Skrifter som data-URI, slik at SVG-en kan teiknast i canvas (Image) med rette skrifter.
   function lastFontCss(sti) {
     sti = sti || 'fonts/';
-    var filer = [['Fraunces', 400, 'fraunces-latin-400-normal.woff2'], ['Fraunces', 600, 'fraunces-latin-600-normal.woff2'],
+    var filer = [['Young Serif', '400 700', 'young-serif-latin-400-normal.woff2'], // éi vekt, brukt for alle vekter
       ['Instrument Sans', 400, 'instrument-sans-latin-400-normal.woff2'], ['Instrument Sans', 600, 'instrument-sans-latin-600-normal.woff2']];
     return Promise.all(filer.map(function (fi) {
       return fetch(sti + fi[2]).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
@@ -322,7 +322,7 @@
       var css = l.join('');
       var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
       return document.fonts.ready.then(function () {
-        return Promise.all([document.fonts.load('600 10px Fraunces'), document.fonts.load('400 10px Fraunces'), document.fonts.load("400 10px 'Instrument Sans'"), document.fonts.load("600 10px 'Instrument Sans'")]);
+        return Promise.all([document.fonts.load("600 10px 'Young Serif'"), document.fonts.load("400 10px 'Instrument Sans'"), document.fonts.load("600 10px 'Instrument Sans'")]);
       }).then(function () { return css; });
     });
   }

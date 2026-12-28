@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="nn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testskjema – gardsbutikken</title>
+<style>
+@page { size: A4; margin: 12mm; }
+body { margin: 0 auto; max-width: 186mm; font: 11pt/1.4 'Instrument Sans', Arial, sans-serif; color: #2b1f17; font-synthesis: none; }
+h1 { font: 400 22pt/1.1 'Young Serif', Georgia, serif; color: #5C4433; margin: 0 0 3mm; }
+p { margin: 0 0 4mm; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 0.3mm solid #b9a890; padding: 2mm 2.5mm; text-align: left; vertical-align: top; }
+th { font-size: 9pt; } td.t, th.t { width: 21mm; }
+.dei { display: flex; align-items: center; gap: 6mm; margin-bottom: 4mm; } #qr { width: 30mm; height: 30mm; flex: none; } #qr svg { width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<h1>Test av skannaren</h1>
+<div class="dei"><div id="qr"></div><p>Skann koden for å opne butikken. Betalinga er simulert, så ingen pengar blir trekte. Skriv ✓ eller ✗ for kvar telefon.
+Vis gjerne sida til ein som ikkje har sett løysinga før, utan å forklare noko.</p></div>
+<table>
+<thead><tr><th>Gjer dette</th><th>Dette skal skje</th><th class="t">Telefon 1</th><th class="t">Telefon 2</th><th class="t">Telefon 3</th></tr></thead>
+<tbody id="rader"></tbody>
+</table>
+<p style="margin-top:4mm">Modell og nettlesar på telefonane:</p>
+<script src="../src/qr.min.js"></script>
+<script src="fjell.js"></script>
+<script src="maler.js"></script>
+<script>
+var R = [
+  ['Skann mørbraden med vanleg kamera-app', 'Butikken opnar seg med mørbrad i korga'],
+  ['Trykk «Skann fleire varer» og skann kjøtdeigen', 'To varer i korga. Lesinga går på eitt til to sekund'],
+  ['Skann mørbraden ein gong til', 'Melding om at pakken alt ligg i korga. Summen er uendra'],
+  ['Skann familiekassa to gonger', 'Kassa kjem inn éin gong'],
+  ['Skann mjølka, vel «Nei, kjøp flaske»', 'Mjølk og glasflaske kjem i korga'],
+  ['Skann eggbrettet, trykk + i korga', 'To brett, og summen stemmer'],
+  ['Trykk «Betal», simuler betaling', 'Kvittering med rett sum og mva'],
+  ['Skann mørbraden på nytt etter betaling', '«Denne pakken er alt seld»'],
+  ['Slå av lyset i rommet og skann', 'Lyset på telefonen slår seg på, og koden blir lesen'],
+  ['Lim ein etikett på ein vakuumpakke, frys han i eit døgn og skann', 'Koden kan lesast med rim og kondens']
+];
+document.getElementById('rader').innerHTML = R.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td></td><td></td><td></td></tr>'; }).join('');
+var q = window.qrcode(0, 'M'); q.addData(new URLSearchParams(location.search).get('base') || 'https://dskorge.github.io/Fredheim-butikk/'); q.make();
+document.getElementById('qr').innerHTML = q.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
+window.FH_ETIKETT.lastFontCss('fonts/').then(function () { document.body.dataset.klar = '1'; });
+</script>
+</body>
+</html>

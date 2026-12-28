@@ -9,7 +9,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--papir); color: #2b1f17; font-family: 'Instrument Sans', Arial, sans-serif; font-size: 16px; }
 header { background: var(--brun); color: var(--papir); padding: 14px 22px; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
-header h1 { font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 24px; margin: 0; }
+header h1 { font-family: 'Young Serif', Georgia, serif; font-weight: 600; font-size: 24px; margin: 0; }
 #status { font-size: 13px; color: var(--sand); }
 main { display: flex; flex-wrap: wrap; gap: 24px; padding: 20px 22px 60px; max-width: 1240px; margin: 0 auto; }
 form { flex: 1 1 380px; display: flex; flex-direction: column; gap: 14px; }
@@ -306,7 +306,7 @@ summary { cursor: pointer; font-size: 13px; font-weight: 600; }
   }
   function loggRad(u, utskrift) {
     var d = u.d;
-    return { pakke: u.id || '', produkt: type === 'mjolk' ? 'mjolk' : produktId(d), namn: d.namn || 'Heilmelk', gram: d.g || '', kr: d.kr || d.pris,
+    return { pakke: u.id || '', produkt: type === 'mjolk' ? 'mjolk' : produktId(d), namn: d.namn || 'Heilmjølk', gram: d.g || '', kr: d.kr || d.pris,
       kgpris: d.kgPris ? d.kgPris.toFixed(2) : '', parti: d.parti || '', ref: d.ref || '', slakteri: d.slakteri || '', skjering: d.skjering || '',
       slakta: d.slakta || '', morna: d.morna || '', fryst: d.fryst || '', pakka: d.pakka || d.tappa || '', best_for: d.bestFor, holdbar: d.holdbar || '',
       kode: d.kode, modus: utskrift === 'a4' ? 'samla' : $('#modus').value, kopiar: u.kopiar, utskrift: utskrift };

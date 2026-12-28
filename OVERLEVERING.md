@@ -17,7 +17,7 @@ Les denne fila før du endrar noko. Alt du treng for å halde fram, ligg i dette
 | `build.py` | Set saman `index.html` |
 | `etikettar/` | Etikettmalar, etikettstasjon (vekt → A4-ark i blekkskrivar eller ZPL), eggplakat og testar. Sjå `etikettar/README.md` |
 
-Språk i butikken: nynorsk. Fargar og skrift frå Fredheim-profilen (Fraunces + Instrument Sans). Vipps-knapp `#FF5B24`.
+Språk i butikken: nynorsk. Fargar og skrift frå Fredheim-profilen (Young Serif + Instrument Sans, merkepakke v11). Skriv «mjølk», ikkje «melk». Vipps-knapp `#FF5B24`.
 
 ## Prisar (avgjort i gardsbutikk-prosjektet)
 | Vare | Pris |
@@ -29,18 +29,22 @@ Språk i butikken: nynorsk. Fargar og skrift frå Fredheim-profilen (Fraunces + 
 | Halv kasse | 1 490 kr |
 | Kjøtdeigpakke 5 kg | 1 090 kr |
 | Helgepakke ca. 2 kg | 990 kr |
-| Heilmelk 1 l | 45 kr (49 kr er vurdert) |
+| Heilmjølk 1 l | 45 kr (49 kr er vurdert) |
 | Glasflaske | 20 kr |
 
 Ope: stykningsdelar enkeltvis (berre intervall avgjort, snitt 360 kr/kg). Stykningsdelane ligg i `PROD` med `kg: null`:
 kiloprisen blir sett på etikettstasjonen, og prisen står i koden. Nye varer må leggjast både i `PROD` og i `etikettar/produkt.js`.
 
 ## Tal på varer i korga (18.11.2026)
-- Alle linjer har − og +. − på siste eksemplar fjernar linja.
-- Fastpris med pakkekode (kjøtkasser): + aukar talet. Same kode skanna to gonger gir òg ein til.
+- Endra 28.12.2026: kjøtkasser har eigen kode per kasse og kan berre leggjast i korga éin gong, som vektvarer.
+  Før auka talet på same pakke-ID, og då vart kasse nummer to aldri merkt seld.
 - Vektvarer (kjøtdeig, stykningsdelar): kvar pakke har eiga vekt, pris og kode og ligg som eiga linje.
-  + opnar kameraet («Skann neste pakke»). Same pakke skanna to gonger blir avvist med forklaring.
-- Hyllevarer (egg, mjølk): + aukar talet. Mjølk går gjennom flaskedialogen.
+  Linja har berre «Fjern». Same pakke skanna to gonger blir avvist med forklaring.
+- Hyllevarer (egg, mjølk, kjølebag) har − og +. − på siste eksemplar fjernar linja. Mjølk går gjennom flaskedialogen.
+
+## Mva (28.12.2026)
+Satsen ligg per vare i `PROD` (`mva`), standard er 15 %. Kjølebag er lagd inn med 25 % som prøvevare (prisen er foreløpig).
+Glasflaska står framleis med 15 %. Det bør rekneskapsføraren vurdere.
 
 ## Egg (18.11.2026)
 Egga står på brett utan lokk og har ingen etikett. Ein plakat over eggene (`etikettar/eggplakat.html`, A4 eller A3)
@@ -109,7 +113,7 @@ Lager og etikettar er same system: ein vektpakke blir til i databasen i det etik
 9. **Etikettskrivar og vekt:** ei enkel side på Huben (berre lokalt nett) som registrerer pakken i databasen og skriv ut etiketten.
 
 ## Testplan (prototype)
-Skriv ut `#etikettar` på A4 og test med fleire telefonar (iPhone og Android).
+Skriv ut `etikettar/utskrift/testpakke_A4.pdf` (skjema, etikettar og eggplakat) i 100 % og test med fleire telefonar (iPhone og Android).
 
 **Funksjon**
 - [ ] Vanleg kamera-app opnar butikken og legg vara i korga
@@ -120,11 +124,11 @@ Skriv ut `#etikettar` på A4 og test med fleire telefonar (iPhone og Android).
 - [ ] Lysknappen er alltid synleg. Melder kameraet at lys ikkje går, prøver sida dei andre bakkamera (Android med fleire linser)
 - [ ] Lys og blank vakuumpose: gjenskin hindrar ikkje lesing (matt etikett)
 - [ ] Same vektpakke to gonger → «ligg alt i korga … skann kvar av dei» (testa i nettlesar 18.11)
-- [ ] Stk-varer (egg, mjølk, flaske, kasser) har − og +. Vektvarer har berre «Fjern» (eigen kode per pakke)
+- [ ] Stk-varer (egg, mjølk, flaske) har − og +. Vektvarer og kasser har berre «Fjern» (eigen kode per pakke)
 - [ ] Betalt pakke skanna på nytt → «alt seld»
 - [ ] Endra kode → «Ukjend eller endra kode»
 - [ ] Mjølk: begge val i dialogen, +/- på mjølk og flaske, flaskelinja følgjer mjølka ned
-- [ ] Sum og mva stemmer (mva = sum × 15/115)
+- [ ] Sum og mva stemmer, også med varer på både 15 % og 25 % i same korg
 - [ ] Korga overlever at sida blir lukka og opna igjen
 - [ ] «Nullstill testdata» tømer alt
 

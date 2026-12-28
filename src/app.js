@@ -2,7 +2,7 @@
   'use strict';
 
   // ---------- Prisar (frå gardsbutikk-analysen og kjøtkasse-sida) ----------
-  var MVA = 15;   // matvarer
+  var MVA = 15;   // standard: matvarer. Andre varer får eigen sats med «mva» i PROD (t.d. 25 for kjølebag)
   var FLASKE = 20; // glasflaske: kjøpt éin gong, deretter byte tom mot full (ikkje pant, ingen kontantar tilbake, 15 % mva)
   var PROD = {
     deig:      { namn: 'Kjøtdeig',       kg: 219,  vekt: true,  tekst: 'Storfe frå garden, laus vekt' },
@@ -12,7 +12,8 @@
     helg:      { namn: 'Helgepakke',     pris: 990,  tekst: 'ca. 2 kg · biff, entrecôte, ytrefilet' },
     egg12:     { namn: 'Egg, 12 stk',    pris: 65,   tekst: 'Frå eigne høner' },
     egg30:     { namn: 'Egg, brett 30',  pris: 150,  tekst: 'Frå eigne høner' },
-    mjolk:     { namn: 'Heilmelk 1 l',   pris: 45,   tekst: 'Pasteurisert, tappa på garden', pant: true },
+    mjolk:     { namn: 'Heilmjølk 1 l',   pris: 45,   tekst: 'Pasteurisert, tappa på garden', pant: true },
+    kjolebag:  { namn: 'Kjølebag 20 l',  pris: 179,  tekst: 'Held kjøtet kaldt på vegen heim', mva: 25 },
     // Stykningsdelar (laus vekt). Kiloprisen blir sett på etikettskrivaren og ligg i koden (kr), så kg er null her.
     morbrad:   { namn: 'Mørbrad',        kg: null, vekt: true, tekst: 'Storfe frå garden' },
     ytrefilet: { namn: 'Ytrefilet',      kg: null, vekt: true, tekst: 'Storfe frå garden' },
@@ -27,7 +28,7 @@
   };
   // Kilopris frå PROD. For stykningsdelar står kiloprisen berre på etiketten (koden har vekt og pris, ikkje kilopris).
   function kgPris(p) { return p.kg != null ? p.kg : null; }
-  var HYLLE = ['egg12', 'egg30', 'mjolk'];
+  var HYLLE = ['egg12', 'egg30', 'mjolk', 'kjolebag'];
   // Demo-pakkar (det vekta og etikettskrivaren lagar i den ferdige løysinga)
   var PAKKAR = [
     { id: 'P1001', p: 'deig', g: 512 },
@@ -67,7 +68,8 @@
   var mem = {};
   function hent(k, def) { try { var v = localStorage.getItem('fh_' + k); return v ? JSON.parse(v) : def; } catch (e) { return k in mem ? mem[k] : def; } }
   function lagre(k, v) { mem[k] = v; try { localStorage.setItem('fh_' + k, JSON.stringify(v)); } catch (e) {} }
-  var korg = hent('korg2', []);
+  // Kvar pakke med eigen kode finst berre éin gong (eldre korger kunne ha fleire av same kode)
+  var korg = hent('korg2', []).map(function (l) { if (l.id) l.n = 1; return l; });
   var seld = hent('seld2', []);
   function lagreKorg() { lagre('korg2', korg); }
 
@@ -79,7 +81,13 @@
   function $(s) { return document.querySelector(s); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function sum() { return korg.reduce(function (t, l) { return t + l.kr * (l.n || 1); }, 0); }
-    function mva() { return Math.round(sum() * MVA / (100 + MVA)); }
+  // Mva per sats: [{ sats, kr }]. Satsen høyrer til vara, ikkje til handlekorga.
+  function mvaSats(l) { var p = PROD[l.pid]; return p && p.mva != null ? p.mva : MVA; }
+  function mva() {
+    var s = {};
+    korg.forEach(function (l) { var m = mvaSats(l); s[m] = (s[m] || 0) + l.kr * (l.n || 1); });
+    return Object.keys(s).map(Number).sort(function (a, b) { return a - b; }).map(function (m) { return { sats: m, kr: Math.round(s[m] * m / (100 + m)) }; });
+  }
   function antal() { return korg.reduce(function (t, l) { return l.pantLinje ? t : t + (l.n || 1); }, 0); }
   // Tal på pakkar av same vare (vektvarer ligg som éi linje per pakke)
   function talAv(pid) { return korg.reduce(function (t, l) { return l.pid === pid && !l.hylle && !l.pantLinje ? t + (l.n || 1) : t; }, 0); }
@@ -114,8 +122,8 @@
       if (seld.indexOf(v.id) >= 0) { toast('Denne pakken er alt seld. Ta kontakt med oss.', true); return false; }
       var finst = korg.find(function (x) { return x.id === v.id; });
       if (finst && v.vekt) { toast(esc(v.namn) + ' ' + vekt(v.g) + ' ligg alt i korga. Har du fleire pakkar, skann kvar av dei – vekta er ulik.'); return false; }
-      if (finst) finst.n = (finst.n || 1) + 1; // fastpris (kjøtkasse): same kode = ein til
-      else korg.push({ id: v.id, pid: v.pid, namn: v.namn, g: v.g, kg: v.kg, vekt: v.vekt, tekst: v.tekst, kr: v.kr, dato: v.dato, parti: v.parti, n: 1 });
+      if (finst) { toast(esc(v.namn) + ' ligg alt i korga. Har du fleire, skann koden på kvar av dei.'); return false; }
+      korg.push({ id: v.id, pid: v.pid, namn: v.namn, g: v.g, kg: v.kg, vekt: v.vekt, tekst: v.tekst, kr: v.kr, dato: v.dato, parti: v.parti, n: 1 });
     }
     lagtTil(v.namn + (v.vekt ? ' ' + vekt(v.g) : ''));
     return true;
@@ -145,7 +153,6 @@
     if (l.pantLinje) return kr(l.kr) + ' per flaske · neste gong byter du tom mot full';
     if (l.hylle) return kr(l.kr) + ' per stk';
     if (l.vekt) return vekt(l.g) + (l.kg != null ? ' · ' + krDes(l.kg) + '/kg' : '') + (talAv(l.pid) > 1 ? ' · éin av ' + talAv(l.pid) + ' pakkar' : '');
-    if (l.id && (l.n || 1) > 1) return esc(l.tekst || '') + ' · ' + kr(l.kr) + ' per stk';
     return esc(l.tekst || '');
   }
   function teikn() {
@@ -154,9 +161,9 @@
     $('#botn').hidden = tom;
     if (tom) return;
     $('#linjer').innerHTML = korg.map(function (l, i) {
-      // Stk-varer (egg, mjølk, kasser, flaske) har − og +. Vektvarer har eigen kode per pakke og berre «Fjern».
+      // Stk-varer (egg, mjølk, flaske) har − og +. Pakkar med eigen kode (vektvarer og kasser) har berre «Fjern».
       var n = l.n || 1;
-      var ctrl = l.vekt
+      var ctrl = l.id
         ? '<button class="fjern" data-fjern="' + i + '">Fjern</button>'
         : '<div class="tal"><button data-minus="' + i + '" aria-label="' + (n === 1 ? 'Fjern' : 'Ein færre') + '">−</button><span>' + n + '</span>' +
           '<button data-pluss="' + i + '" aria-label="Ein til">+</button></div>';
@@ -164,7 +171,7 @@
     }).join('');
     var s = sum();
     $('#sum').textContent = kr(s);
-    $('#mva').textContent = 'Herav mva. ' + MVA + ' %: ' + kr(mva());
+    $('#mva').textContent = 'Herav mva. ' + mva().map(function (m) { return m.sats + ' %: ' + kr(m.kr); }).join(' · ');
     $('#betal').textContent = 'Betal ' + kr(s) + ' med Vipps';
     $('#tal').textContent = varer(antal());
   }
@@ -214,8 +221,9 @@
         : l.id ? '<small>Parti ' + esc(l.parti) + '</small>' : '';
       return '<tr><td>' + esc(l.namn) + ((l.n || 1) > 1 || l.hylle || l.pantLinje ? ' × ' + (l.n || 1) : '') + under + '</td><td>' + kr(l.kr * (l.n || 1)) + '</td></tr>';
     }).join('');
-    $('#kvsum').textContent = kr(s);
-    $('#kvmva').textContent = kr(mva());
+    $('#kvfot').innerHTML = '<tr><td>Sum</td><td>' + kr(s) + '</td></tr>' + mva().map(function (m) {
+      return '<tr class="mvarad"><td>Herav mva. ' + m.sats + ' %</td><td>' + kr(m.kr) + '</td></tr>';
+    }).join('');
     korg = []; lagreKorg(); lagre('seld2', seld); teikn();
     vis('#takk');
   }
@@ -425,7 +433,7 @@
   // Stk-varer (egg, mjølk) blir lagde inn med knappar, utan etikett. Vektpakkar har status per pakke.
   // Prototype: lagra på telefonen. I den ferdige løysinga ligg dette i databasen saman med betalinga.
   var lager = hent('lager2', { stk: {}, flaskerUte: 0, logg: [] });
-  var EINING = { egg12: 'kartongar', egg30: 'brett', mjolk: 'flasker' };
+  var EINING = { egg12: 'kartongar', egg30: 'brett', mjolk: 'flasker', kjolebag: 'stk' };
   function lagreLager() { lagre('lager2', lager); }
   function nar() { return new Date().toLocaleString('nb-NO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
   function endreLager(pid, n, kvifor) {

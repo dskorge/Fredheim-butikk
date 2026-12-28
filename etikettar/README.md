@@ -13,9 +13,10 @@ Kodane følgjer F1-formatet i [`OVERLEVERING.md`](../OVERLEVERING.md). Formatet 
 | `skrivar.html` + `skrivar.py` | Etikettstasjonen: A4-ark i blekkskrivar (no) eller etikettskrivar med ZPL (seinare). Vekt inn over USB på Huben |
 | `eggplakat.html` | Plakat over eggene (A4/A3) med éin QR per vare. Egga har ingen etikett |
 | `testark.html` | Alle etikettane i 1 : 1 for utskrift og skannetest |
+| `testskjema.html` | Avkryssingsskjema for test med ekte telefonar |
 | `trykkfiler/` | Fortrykket i farge med 2 mm utfall (PDF og SVG) – underlag til trykkeriet |
 | `utskrift/` | Ferdige PDF-ar: testark (termostorleik), prøveark for blekkskrivar, eggplakat |
-| `fonts/` | Fraunces og Instrument Sans (SIL OFL 1.1) |
+| `fonts/` | Young Serif og Instrument Sans (SIL OFL 1.1) |
 | `test/` | `sjekk.js` (varer finst i kassa), `kassatest.py` (skannetest med falsk kamera) |
 
 ## Fire modusar
@@ -103,6 +104,8 @@ Utstansa, éin i breidda, vikla med trykket ut. Bestill prøvetrykk før heile o
 ## Testar (18.11.2026)
 
 - `node etikettar/test/sjekk.js` – alle varer på stasjonen finst i kassa.
+- `python3 etikettar/test/lag_utskrift.py` – lagar PDF-ane i `utskrift/` og `trykkfiler/` på nytt etter endring i malane
+  (ikkje `blekk_proveark_A4.pdf`, som kjem frå stasjonen og enno viser gamal skrift).
 - `python3 etikettar/test/kassatest.py` – falsk kamera med termoutskrift (203 dpi) av etiketten, gjennom kassa i `index.html`.
   Resultat: kjøt og kjøtkasse blir lesne frå 10 til 35 cm, mjølk frå 10 til 40 cm og egg frå 10 til 30 cm.
   Den gamle kassa las berre på ca. 10 cm.
