@@ -164,7 +164,7 @@ try:
         def pin(x, p): x.wait_for_selector('#pinDlg[open]'); x.fill('#pin', p); x.click('#pinOk')
         l2 = http('POST', 'admin/gavekort', {'antal': 1})['kort'][0]; s = ny(); s.click('#sjekkSaldo'); assert 'gåvekortet' in tekst(s, '#skTittel')
         skann(s, l2['url']); toast(s, 'ikkje betalt enno'); skann(s, egg['url']); toast(s, 'ikkje eit gåvekort'); assert s.locator('#linjer li').count() == 0
-        s.click('#ferdig'); skann(s, l2['url']); s.wait_for_selector('#gaveDlg[open]'); assert 'eitt år' in tekst(s, '#gaveTekst'); s.fill('#gaveBelop', '300'); s.click('#gaveOk'); s.click('#betal'); s.click('#godkjenn'); s.wait_for_selector('.gk-pin')
+        s.click('#ferdig'); skann(s, l2['url']); s.wait_for_selector('#gaveDlg[open]'); assert 'to år' in tekst(s, '#gaveTekst'); s.fill('#gaveBelop', '300'); s.click('#gaveOk'); s.click('#betal'); s.click('#godkjenn'); s.wait_for_selector('.gk-pin')
         PIN = tekst(s, '.gk-pin'); assert len(PIN) == 4 and 'kode ' + PIN in tekst(s, '#kvlinjer'); s.screenshot(path='/tmp/s_pinkv.png', full_page=True); s.click('#nyHandel')
         FEIL = str((int(PIN) + 1) % 10000).zfill(4)
         s.click('#sjekkSaldo'); skann(s, l2['url']); pin(s, '12'); assert 'fire siffer' in tekst(s, '#pinHint'); s.fill('#pin', FEIL); s.click('#pinOk'); s.wait_for_function("document.querySelector('#pinHint').textContent.includes('4 forsøk att')"); s.screenshot(path='/tmp/s_pin.png')

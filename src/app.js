@@ -222,7 +222,7 @@
   function opneGave(k) {
     gave = k || {}; ventarPaPant = true;
     $('#gaveTekst').textContent = k ? ('Vel beløpet som skal stå på kort nr. ' + k.nr + '. Når det er betalt, får du ein kode som du skriv på kortet.') : 'Vel beløp. Gåvekortet kjem på skjermen når det er betalt, klart til å sende eller skrive ut.';
-    $('#gaveTekst').textContent += ' Gjeld i eitt år frå i dag.';
+    $('#gaveTekst').textContent += ' Gjeld i to år frå i dag.';
     $('#gaveBelop').value = ''; gaveHint(); $('#gaveDlg').showModal();
     if (!prisar) hentPrisar().then(gaveHint).catch(function () {});
   }
