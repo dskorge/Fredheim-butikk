@@ -160,22 +160,31 @@ try:
         t = tekst(d, '#kvfot'); assert 'Sum 485 kr' in t and '320 kr' in t and 'Betalt med Vipps 165 kr' in t, t; d.screenshot(path='/tmp/s_gkbruk.png', full_page=True)
         d.click('#nyHandel'); skann(d, lenkje); toast(d, 'brukt opp'); print('OK  bruk av gåvekort, endra saldo, avbryt og oppbrukt')
 
-        # Sjekke saldo utan å handle, og bruke berre litt av kortet
+        # Fysisk kort: éin QR-kode, pin på kvitteringa. Sjekke saldo utan å handle, og bruke berre litt av kortet
+        def pin(x, p): x.wait_for_selector('#pinDlg[open]'); x.fill('#pin', p); x.click('#pinOk')
         l2 = http('POST', 'admin/gavekort', {'antal': 1})['kort'][0]; s = ny(); s.click('#sjekkSaldo'); assert 'gåvekortet' in tekst(s, '#skTittel')
-        skann(s, l2['bruk_url']); toast(s, 'ikkje betalt enno'); skann(s, egg['url']); toast(s, 'ikkje eit gåvekort'); assert s.locator('#linjer li').count() == 0
-        s.click('#ferdig'); skann(s, l2['kjop_url']); s.fill('#gaveBelop', '300'); s.click('#gaveOk'); s.click('#betal'); s.click('#godkjenn'); s.wait_for_selector('#takk:not([hidden])'); s.click('#nyHandel')
-        s.click('#sjekkSaldo'); skann(s, l2['bruk_url']); s.wait_for_selector('#saldoDlg[open]'); assert tekst(s, '#saldoSum') == '300 kr' and not s.is_visible('#skannar'), tekst(s, '#saldoDlg')
-        s.wait_for_timeout(200); s.screenshot(path='/tmp/s_saldo.png'); s.click('#saldoLukk'); assert s.locator('.gk-rad').count() == 0
-        s.click('#sjekkSaldo'); skann(s, l2['bruk_url']); s.click('#saldoBruk'); s.wait_for_selector('.gk-rad'); skann(s, egg['url']); toast(s, 'Egg, 12')  # 80 kr
+        skann(s, l2['url']); toast(s, 'ikkje betalt enno'); skann(s, egg['url']); toast(s, 'ikkje eit gåvekort'); assert s.locator('#linjer li').count() == 0
+        s.click('#ferdig'); skann(s, l2['url']); s.wait_for_selector('#gaveDlg[open]'); assert 'to år' in tekst(s, '#gaveTekst'); s.fill('#gaveBelop', '300'); s.click('#gaveOk'); s.click('#betal'); s.click('#godkjenn'); s.wait_for_selector('.gk-pin')
+        PIN = tekst(s, '.gk-pin'); assert len(PIN) == 4 and 'kode ' + PIN in tekst(s, '#kvlinjer'); s.screenshot(path='/tmp/s_pinkv.png', full_page=True); s.click('#nyHandel')
+        FEIL = str((int(PIN) + 1) % 10000).zfill(4)
+        s.click('#sjekkSaldo'); skann(s, l2['url']); pin(s, '12'); assert 'fire siffer' in tekst(s, '#pinHint'); s.fill('#pin', FEIL); s.click('#pinOk'); s.wait_for_function("document.querySelector('#pinHint').textContent.includes('4 forsøk att')"); s.screenshot(path='/tmp/s_pin.png')
+        pin(s, PIN); s.wait_for_selector('#saldoDlg[open]'); assert tekst(s, '#saldoSum') == '300 kr' and not s.is_visible('#skannar'), tekst(s, '#saldoDlg')
+        s.click('#saldoLukk'); assert s.locator('.gk-rad').count() == 0
+        s.click('#sjekkSaldo'); skann(s, l2['url']); pin(s, PIN); s.click('#saldoBruk'); s.wait_for_selector('.gk-rad'); skann(s, egg['url']); toast(s, 'Egg, 12')  # 80 kr
         assert 'med gåvekort' in tekst(s, '#betal'); s.click('[data-delkort]'); s.fill('#delBelop', '301'); s.click('#delOk'); assert 'frå 1 til 300 kr' in tekst(s, '#delHint')
-        s.fill('#delBelop', '50'); s.screenshot(path='/tmp/s_del.png'); s.click('#delOk'); assert tekst(s, '#sum') == '30 kr' and 'Brukar 50 kr · att på kortet: 250 kr' in tekst(s, '.gk-rad'), tekst(s, '.gk-rad')
-        s.wait_for_timeout(300); s.screenshot(path='/tmp/s_delkorg.png'); s.reload(); s.wait_for_selector('.gk-rad'); assert tekst(s, '#sum') == '30 kr'
+        s.fill('#delBelop', '50'); s.click('#delOk'); assert tekst(s, '#sum') == '30 kr' and 'Brukar 50 kr · att på kortet: 250 kr' in tekst(s, '.gk-rad'), tekst(s, '.gk-rad')
+        s.reload(); s.wait_for_selector('.gk-rad'); assert tekst(s, '#sum') == '30 kr'
         s.click('#betal'); s.wait_for_selector('#vipps[open]'); assert '30 kr' in tekst(s, '#vippsSum'); s.click('#godkjenn'); s.wait_for_selector('#takk:not([hidden])'); assert 'Att på kortet: 250 kr' in tekst(s, '#kvfot')
-        s.click('#nyHandel'); skann(s, l2['bruk_url']); s.wait_for_selector('.gk-rad'); e.click('#nyHandel'); skann(e, l2['bruk_url']); e.wait_for_selector('.gk-rad'); skann(e, egg['url']); toast(e, 'Egg, 12'); e.click('#betal'); e.wait_for_selector('#takk:not([hidden])')
+        s.click('#nyHandel'); skann(s, l2['url']); pin(s, PIN); s.wait_for_selector('.gk-rad'); e.click('#nyHandel'); skann(e, l2['url']); pin(e, PIN); e.wait_for_selector('.gk-rad'); skann(e, egg['url']); toast(e, 'Egg, 12'); e.click('#betal'); e.wait_for_selector('#takk:not([hidden])')
         s.reload(); toast(s, 'er oppdatert'); assert '170 kr' in tekst(s, '.gk-rad'), tekst(s, '.gk-rad')
-        http('POST', f"admin/gavekort/{l2['nr']}/sperr", {}); print('OK  sjekk saldo, bruk av litt av kortet, og saldo frå ein annan telefon')
+        # Ein som berre har teke bilete av QR-koden, kjem ingen veg
+        skann(d, l2['url'])
+        for _ in range(5): pin(d, FEIL); d.wait_for_function("!document.querySelector('#pinOk').disabled")
+        assert 'låst' in tekst(d, '#pinHint'), tekst(d, '#pinHint'); pin(d, PIN); d.wait_for_function("!document.querySelector('#pinOk').disabled"); assert 'låst' in tekst(d, '#pinHint'); d.click('#pinAvbryt')
+        g.goto(WEB + '/etikettar/gavekort.html'); g.click('[data-opne]'); g.click(f'[data-pin="{PIN}"]'); assert g.inner_text(f'[data-pin="{PIN}"]') == PIN
+        http('POST', f"admin/gavekort/{l2['nr']}/sperr", {}); print('OK  fysisk kort med pin, saldo, litt av kortet, låsing og opning')
 
-        g.goto(WEB + '/etikettar/gavekort.html'); g.wait_for_selector('#lag:not([hidden])'); g.fill('#antal', '5')
+        g.goto(WEB + '/etikettar/gavekort.html'); g.wait_for_selector('#lag:not([hidden])'); g.fill('#antal', '9')
         with g.expect_response(lambda r: r.url.endswith('/admin/gavekort') and r.request.method == 'POST') as svar: g.click('#nye')
         g.wait_for_function("document.querySelectorAll('.ark').length === 2"); g.screenshot(path='/tmp/s_gkark.png', full_page=True); g.pdf(path='/tmp/s_gkark.pdf', prefer_css_page_size=True, print_background=True)
         k = svar.value.json()['kort'][0]
@@ -185,11 +194,10 @@ try:
             const i = new Image(); i.src = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(s)], { type: 'image/svg+xml' })); await i.decode();
             const c = document.createElement('canvas'); c.width = 1680; c.height = 2376; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, 1680, 2376); x.drawImage(i, 0, 0, 1680, 2376);
             for (let r = 0; r < 4; r++) for (let k = 0; k < 2; k++) { const d = x.getImageData(k * 840, r * 594, 840, 594), q = jsQR(d.data, 840, 594); if (q) ut.push(q.data); } } return ut; }''')
-        assert sorted(lesne) == sorted(u for x in svar.value.json()['kort'] for u in (x['kjop_url'], x['bruk_url'])), lesne
-        skann(d, k['bruk_url']); toast(d, 'ikkje betalt enno')
-        skann(d, k['kjop_url']); d.wait_for_selector('#gaveDlg[open]'); d.click('[data-belop="500"]'); d.click('#gaveOk'); d.wait_for_function("document.querySelectorAll('#linjer li').length === 1")
-        d.click('#betal'); d.wait_for_selector('#vipps[open]'); d.click('#godkjenn'); d.wait_for_selector('#takk:not([hidden])'); assert 'ligg i konvolutten' in tekst(d, '#kvlinjer') and not d.locator('.gk').count()
-        d.click('#nyHandel'); skann(d, k['kjop_url']); toast(d, 'alt betalt'); skann(d, k['bruk_url']); toast(d, 'Gåvekort på 500 kr'); print('OK  fysisk gåvekort frå konvolutt')
+        assert sorted(lesne) == sorted(x['url'] for x in svar.value.json()['kort']), lesne
+        skann(d, k['url']); d.wait_for_selector('#gaveDlg[open]'); d.click('[data-belop="500"]'); d.click('#gaveOk'); toast(d, 'Gåvekort')
+        d.click('#betal'); d.wait_for_selector('#vipps[open]'); d.click('#godkjenn'); d.wait_for_selector('.gk-pin'); P2 = tekst(d, '.gk-pin')
+        d.click('#nyHandel'); skann(d, k['url']); pin(d, P2); toast(d, 'Gåvekort på 500 kr'); print('OK  kort frå det utskrivne arket')
         g.reload(); g.wait_for_selector('[data-sperr]'); assert 'Uteståande: 500 kr på 1 kort' in tekst(g, '#melding'), tekst(g, '#melding')
         g.goto(WEB + '/lager.html'); g.wait_for_selector('#gave .stor'); t = tekst(g, '#sal'); assert '+ Selde gåvekort 1 200 kr' in t and '− Betalt med gåvekort 530 kr' in t, t; assert '500 kr' in tekst(g, '#gave')
         g.locator('#sal').screenshot(path='/tmp/s_sal.png')
