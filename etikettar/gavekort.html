@@ -58,7 +58,7 @@ td, th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid #d8c
     // Fire ruter til koden kjøparen får på kvitteringa
     s += D.tekst(x + 7, y + 64, 'Kode', { v: 600, s: 3, f: b });
     for (var i = 0; i < 4; i++) s += '<rect x="' + (x + 17 + i * 7.5) + '" y="' + (y + 58.6) + '" width="6.5" height="7.6" fill="none" stroke="' + b + '" stroke-width="0.35"/>';
-    s += D.tekst(x + 7, y + 71, 'Nr. ' + k.nr + ' · gjeld i 2 år frå kjøp', { s: 2.5 });
+    s += D.tekst(x + 7, y + 71, 'Nr. ' + k.nr + ' · gjeld i 1 år frå kjøp', { s: 2.5 });
     s += D.qr(k.url, [(x + 66) * 8, Math.round((y + 24) * 8), 264], 6).svg;
     ['Kjøpe: Skann, vel beløp og', 'betal. Skriv koden i rutene.', 'Bruke: Skann i butikken.'].forEach(function (t, i) { s += D.tekst(x + 66, y + 62 + i * 3.7, t, { s: 2.6, maks: 36 }); });
     return s;
